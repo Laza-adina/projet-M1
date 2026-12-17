@@ -1,4 +1,4 @@
-"""Sign-in screen for the SIGPCU desktop client."""
+# login_page.py
 
 from __future__ import annotations
 
@@ -47,7 +47,6 @@ class LoginPage(QWidget):
 		form.addWidget(QLabel("Identifiant"))
 		self.username_input = QLineEdit()
 		self.username_input.setObjectName("loginUsername")
-		self.username_input.setText("admin")
 		self.username_input.setPlaceholderText("Votre identifiant")
 		self.username_input.setClearButtonEnabled(True)
 		form.addWidget(self.username_input)
@@ -55,7 +54,6 @@ class LoginPage(QWidget):
 		form.addWidget(QLabel("Mot de passe"))
 		self.password_input = QLineEdit()
 		self.password_input.setObjectName("loginPassword")
-		self.password_input.setText("admin")
 		self.password_input.setPlaceholderText("Votre mot de passe")
 		self.password_input.setEchoMode(QLineEdit.EchoMode.Password)
 		form.addWidget(self.password_input)

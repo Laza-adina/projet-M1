@@ -28,3 +28,111 @@ Pour installer la PWA, utiliser un navigateur compatible sur localhost ou en HTT
 ## Application desktop native
 
 Le client Qt 6/C++20 SIGPCU est développé séparément dans [`SIGPCU/`](SIGPCU/README.md). Il comprend actuellement la fenêtre principale navigable et un tableau de bord alimenté par des données fictives en mémoire. Les instructions CMake et les limites de cette première phase sont détaillées dans son README.
+
+
+## Backend et application Qt
+
+Le backend prend en charge les sessions, les dossiers du personnel, les affectations aux postes, les catalogues des titres, postes et diplômes, ainsi que des indicateurs de tableau de bord. Les règles avancées, les pièces justificatives et plusieurs autres modules restent à implémenter. Pour un serveur partagé, installer PostgreSQL et définir sa connexion avant de démarrer l’API :
+
+```powershell
+python -m pip install -r backend/requirements.txt
+$env:DATABASE_URL = "postgresql+psycopg://UTILISATEUR:MOT_DE_PASSE@HOTE:5432/CARRIERES"
+python -m app.create_admin
+```
+
+La dernière commande est à lancer depuis `backend/` après avoir défini `DATABASE_URL` ; elle demande l’identifiant et le mot de passe sans afficher ce dernier. Puis, depuis la racine :
+
+```powershell
+python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
+```
+
+Pour le développement local uniquement, l’absence de `DATABASE_URL` utilise un fichier SQLite `carrieres.db`. Pour plusieurs ordinateurs, utiliser PostgreSQL et exposer l’API derrière un serveur HTTPS correctement configuré ; définir `SIGPCU_API_URL` dans le client Qt avec l’adresse HTTPS de l’API suivie de `/api`.
+
+```powershell
+python -m pip install -r frontend/desktop/requirements.txt
+python frontend/desktop/main.py
+```
+
+Le client Qt utilise désormais l’authentification de l’API. Il permet de rechercher, créer, modifier et archiver des dossiers du personnel, de consulter leur historique et de consulter, créer et modifier les éléments des catalogues de titres, postes et diplômes. Les comptes de démonstration prédéfinis ne sont plus utilisables. Des migrations de base de données, la gestion complète des rôles et les autres modules doivent encore être développés avant toute utilisation réelle.
+
+
+### Éligibilité aux titres
+
+L’API permet de déclarer et vérifier un diplôme obtenu, de versionner les diplômes exigés pour un titre, de vérifier l’éligibilité et d’attribuer un titre. Seuls les diplômes vérifiés à la date d’attribution comptent ; aucune dérogation ne permet d’attribuer un titre si un diplôme exigé manque. Ces opérations sont accessibles dans Qt depuis le dossier du personnel et le catalogue des titres. Les pièces justificatives, les exigences alternatives et les conditions d’ancienneté restent à développer.
+
+
+### Comptes et droits
+
+Créer le premier administrateur avec `python -m app.create_admin` depuis `backend/` après avoir défini `DATABASE_URL`. Les identifiants acceptent lettres non accentuées, chiffres, point, tiret et souligné. Les mots de passe comportent de 12 à 128 caractères et sont hachés avec Argon2.
+
+Dans Qt, un administrateur peut créer, rechercher, activer et désactiver des comptes, leur affecter un rôle, réinitialiser leurs mots de passe et consulter les droits et le journal de sécurité. Les rôles prédéfinis sont administrateur, gestionnaire RH, responsable des titres et consultation. Chaque utilisateur peut changer son propre mot de passe depuis les paramètres. Les sessions sont révoquées après un changement de droits, une désactivation ou un changement de mot de passe. Après cinq échecs de connexion, les tentatives sont temporairement bloquées pendant 15 minutes ; des tentatives supplémentaires prolongent cette période.
+
+La matrice des permissions est prédéfinie, pas encore personnalisable. La double authentification, les restrictions par département et la réinitialisation autonome ne sont pas encore disponibles. Le déploiement partagé nécessite HTTPS et une configuration PostgreSQL ; ces éléments et les migrations doivent être vérifiés avant une utilisation réelle.
+
+
+### Rapport de carrière
+
+Dans Qt, sélectionner une personne dans « Personnel », puis ouvrir « Rapport de carrière ». Le rapport est reconstitué à partir des événements enregistrés et comprend l’identité, les postes, les diplômes, les titres et la chronologie. Il peut être exporté en PDF. Le filtre par type ou par période s’applique uniquement à la liste des événements, pas aux autres sections.
+
+La durée des postes est exprimée en jours écoulés entre la date de début et la date de fin, ou la date du rapport pour un poste en cours. Les libellés historiques sont conservés dans les nouveaux événements. Certains événements antérieurs ne contiennent pas tous les détails : le rapport signale alors un historique incomplet. Les rapports à une date passée et la mise en page officielle restent à définir.
+
+
+### Pièces justificatives des diplômes
+
+Dans Qt, sélectionner une personne, ouvrir « Diplômes obtenus » et sélectionner un diplôme. Les administrateurs et gestionnaires RH peuvent déposer, remplacer et télécharger sa pièce. Formats acceptés : PDF, PNG et JPEG, jusqu’à 10 Mo. Le serveur vérifie l’extension et la signature du fichier ; cette vérification ne remplace ni une analyse antivirus ni une validation complète du contenu.
+
+Les fichiers sont enregistrés hors de la base dans `backend/storage/justificatifs/` par défaut. La variable `JUSTIFICATIFS_DIR` permet de choisir un répertoire privé sur le serveur ; elle ne doit pas viser le dossier public `frontend/`. Protéger ce répertoire avec les permissions du système, le sauvegarder avec la base et limiter la taille des requêtes sur le serveur frontal. Les anciennes versions sont conservées sur le serveur lors d’un remplacement ; leur durée de conservation et leur purge restent à définir.
+
+Le dépôt d’une nouvelle pièce pour un diplôme vérifié ou rejeté le remet en attente de vérification. Les titres déjà attribués ne sont pas retirés ; les titres concernés sont signalés lors du remplacement et l’événement est enregistré. La prévisualisation intégrée et l’analyse antivirus restent à développer.
+
+
+### Titres requis pour un poste
+
+Un administrateur peut sélectionner un poste dans Qt, puis choisir « Titres requis pour le poste sélectionné ». Chaque titre coché est obligatoire pour toute nouvelle affectation : le serveur vérifie que la personne l’a déjà obtenu à la date d’effet et refuse l’affectation en indiquant les titres manquants. Il n’existe pas encore d’équivalence automatique fondée sur le rang ni de groupe de titres alternatifs. Un poste sans titre sélectionné n’impose aucune condition de titre.
+
+La modification des exigences est enregistrée dans le journal de sécurité. Elle s’applique aux nouvelles affectations et ne met pas automatiquement fin aux affectations existantes. Comme pour les autres affectations, seule la date du jour est actuellement acceptée.
+
+
+### Perspectives de carrière
+
+Dans Qt, sélectionner une personne dans « Personnel » puis ouvrir « Perspectives ». L'écran présente la situation enregistrée : poste actuel, titres détenus et diplômes vérifiés. La prévision est indiquée comme indisponible tant que le type d'évolution, l'horizon, la méthode et les données historiques n'ont pas été définis et validés. La base de calcul statistique ne produit pas de probabilité à partir d'un nombre insuffisant de parcours ; elle n'est pas encore reliée à une source de parcours comparables.
+
+La méthode envisagée et les points à valider figurent dans `docs/conception-perspectives.md`.
+
+
+### Données de démonstration
+
+Quatre dossiers et leurs pièces fictives peuvent être générés dans une base SQLite isolée. Depuis la racine du projet :
+
+```powershell
+python -m pip install -r backend/requirements-dev.txt
+python backend/create_demo_data.py
+```
+
+Le script crée `backend/demo-data/` une seule fois et refuse de modifier ce dossier s'il existe déjà. Il ne modifie pas la base utilisée par un autre serveur. Les données et les pièces de démonstration sont exclues de Git.
+
+| Matricule | Situation à essayer |
+| --- | --- |
+| DEMO-001 | Professeure avec quatre diplômes vérifiés, affectée au poste de directrice. |
+| DEMO-002 | Doctorant avec les diplômes requis vérifiés, affecté à un poste de doctorant. |
+| DEMO-003 | Master en attente de vérification ; attribution du titre de doctorant refusée ; poste d’assistant. |
+| DEMO-004 | Master rejeté avec motif ; aucun poste actif. |
+
+Le script crée quatre comptes : `demo_admin`, `demo_rh`, `demo_titres` et `demo_lecture`, avec le mot de passe de démonstration `DemoProjet2026!`. Ces comptes et données sont destinés exclusivement aux essais locaux. Ils ne constituent pas une source de données historiques pour la prévision.
+
+Pour lancer le serveur de démonstration depuis la racine :
+
+```powershell
+$env:DATABASE_URL = "sqlite:///D:/PROJETS/projet M1/backend/demo-data/demo.db"
+$env:JUSTIFICATIFS_DIR = "D:\PROJETS\projet M1\backend\demo-data\justificatifs"
+python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 18086
+```
+
+Dans un second terminal, avec PySide6 installé :
+
+```powershell
+$env:SIGPCU_API_URL = "http://127.0.0.1:18086/api"
+.\.venv\Scripts\python.exe frontend/desktop/main.py
+```
+
+Les fonctions qui ne sont pas encore développées et la prévision statistique ne deviennent pas opérationnelles par l'ajout de ces données fictives.

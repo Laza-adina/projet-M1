@@ -1,4 +1,4 @@
-"""Reusable, data-free Qt page surfaces for the SIGPCU desktop client."""
+# pages.py
 
 from __future__ import annotations
 
@@ -13,6 +13,8 @@ from PySide6.QtWidgets import (
 	QLabel,
 	QLineEdit,
 	QPushButton,
+	QProgressBar,
+	QHeaderView,
 	QSizePolicy,
 	QStackedWidget,
 	QTableWidget,
@@ -35,14 +37,14 @@ class PageSpec:
 
 PAGE_SPECS: dict[str, PageSpec] = {
 	"dashboard": PageSpec("dashboard", "Tableau de bord", "Vue d’ensemble des carrières et des opérations administratives.", "Espace de travail"),
-	"personnel": PageSpec("personnel", "Personnel", "Dossiers, informations professionnelles et affectations du personnel.", "Espace de travail", ("Matricule", "Nom et prénom", "Sexe", "Date de naissance", "Poste actuel", "Titre principal", "Recrutement", "Statut", "Actions"), "Ajouter un membre", ("Dossiers du personnel", "Affectations", "Import CSV / Excel", "Export PDF / Excel")),
-	"titres": PageSpec("titres", "Titres", "Catalogue, conditions de diplôme et personnes concernées par chaque titre.", "Espace de travail", ("Référence", "Intitulé", "Diplômes requis", "Statut", "Actions"), "Ajouter un titre", ("Exigences obligatoires", "Diplômes alternatifs", "Personnel titulaire", "Personnel éligible")),
-	"postes": PageSpec("postes", "Postes", "Capacité, occupations et historique des affectations par département.", "Espace de travail", ("Référence", "Intitulé", "Département", "Capacité", "Occupants", "Vacants", "Statut", "Actions"), "Ajouter un poste", ("Postes vacants", "Postes occupés", "Historique des affectations", "Organigramme par département")),
-	"diplomes": PageSpec("diplomes", "Diplômes", "Catalogue des diplômes et pièces justificatives déclarées par le personnel.", "Espace de travail", ("Personnel", "Diplôme", "Date d’obtention", "Établissement", "Vérification", "Actions"), "Ajouter un diplôme", ("Catalogue des diplômes", "Diplômes déclarés", "Vérification documentaire", "Pièces justificatives")),
+	"personnel": PageSpec("personnel", "Personnel", "Dossiers, informations professionnelles et affectations du personnel.", "Espace de travail", ("Matricule", "Nom et prénom", "Sexe", "Date de naissance", "Poste actuel", "Titres détenus", "Recrutement", "Statut"), "Ajouter un membre", ("Dossiers du personnel", "Affectations", "Import CSV / Excel", "Export PDF / Excel")),
+	"titres": PageSpec("titres", "Titres", "Catalogue, conditions de diplôme et personnes concernées par chaque titre.", "Espace de travail", ("Référence", "Intitulé", "Description", "Rang"), "Ajouter un titre", ("Exigences obligatoires", "Diplômes alternatifs", "Personnel titulaire", "Personnel éligible")),
+	"postes": PageSpec("postes", "Postes", "Capacité, occupations et historique des affectations par département.", "Espace de travail", ("Référence", "Intitulé", "Département", "Niveau", "Capacité"), "Ajouter un poste", ("Postes vacants", "Postes occupés", "Historique des affectations", "Organigramme par département")),
+	"diplomes": PageSpec("diplomes", "Diplômes", "Catalogue des diplômes et pièces justificatives déclarées par le personnel.", "Espace de travail", ("Référence", "Diplôme", "Niveau", "Domaine"), "Ajouter un diplôme", ("Catalogue des diplômes", "Diplômes déclarés", "Vérification documentaire", "Pièces justificatives")),
 	"attribution": PageSpec("attribution", "Attribution des titres", "Contrôle et suivi des attributions selon les résultats fournis par le service métier.", "Espace de travail", ("Personnel", "Titre", "Résultat du contrôle", "Date", "Statut", "Actions"), "Lancer un contrôle", ("Sélection du personnel", "Sélection du titre", "Conditions satisfaites", "Motifs de refus")),
 	"carriere": PageSpec("carriere", "Carrière", "Historique chronologique des étapes et des changements professionnels.", "Espace de travail", ("Date", "Événement", "Ancienne valeur", "Nouvelle valeur", "Auteur"), "Exporter le rapport", ("Frise chronologique", "Rapport de carrière", "Filtrer par période", "Filtrer par événement")),
-	"utilisateurs": PageSpec("utilisateurs", "Utilisateurs et rôles", "Comptes, profils et matrice des permissions par ressource.", "Administration", ("Utilisateur", "Profil", "Rôle", "État", "Actions"), "Créer un utilisateur", ("Gestion des comptes", "Activation et désactivation", "Matrice des permissions")),
-	"audit": PageSpec("audit", "Journal d’audit", "Consultation en lecture seule des opérations enregistrées par le backend.", "Administration", ("Date et heure", "Utilisateur", "Action", "Ressource", "Anciennes valeurs", "Nouvelles valeurs"), "", ("Recherche", "Filtres", "Consultation détaillée")),
+	"utilisateurs": PageSpec("utilisateurs", "Utilisateurs et rôles", "Comptes, profils et matrice des permissions par ressource.", "Administration", ("Utilisateur", "Rôle", "État"), "Créer un utilisateur", ("Gestion des comptes", "Activation et désactivation", "Matrice des permissions")),
+	"audit": PageSpec("audit", "Journal d’audit", "Connexions et opérations d’administration des comptes.", "Administration", ("Date et heure", "Utilisateur concerné", "Action", "Auteur", "Détails"), "", ("Événements de sécurité",)),
 	"corbeille": PageSpec("corbeille", "Corbeille", "Éléments archivés ou supprimés logiquement, si le service les expose.", "Administration", ("Ressource", "Désignation", "Date", "Auteur", "Actions"), "Restaurer un élément", ("Éléments archivés", "Opérations de restauration")),
 	"notifications": PageSpec("notifications", "Notifications", "Notifications lues ou non lues générées par les services de l’application.", "Administration", ("Date", "Catégorie", "Description", "État", "Ressource"), "Tout marquer comme lu", ("Non lues", "Lues", "Accès à la ressource")),
 	"settings": PageSpec("settings", "Paramètres", "Profil, préférences d’affichage et informations de l’application.", "Compte", sections=("Profil utilisateur", "Modification du mot de passe", "Préférences d’affichage", "Informations de l’application")),
@@ -50,9 +52,9 @@ PAGE_SPECS: dict[str, PageSpec] = {
 
 DASHBOARD_METRICS = (
 	("Personnel total", "Effectif enregistré"),
-	("Personnel actif", "Statut communiqué par le service"),
+	("Personnel affecté", "Personnes avec un poste"),
 	("Postes occupés", "Occupations enregistrées"),
-	("Postes vacants", "Places à pourvoir"),
+	("Places vacantes", "Capacité restante des postes"),
 	("Titres attribués", "Attributions enregistrées"),
 	("Diplômes à vérifier", "Vérifications en attente"),
 )
@@ -60,10 +62,10 @@ DASHBOARD_METRICS = (
 DASHBOARD_CHARTS = (
 	"Répartition par poste",
 	"Répartition par titre",
-	"Niveaux de diplôme",
+	"Diplômes vérifiés par niveau",
 	"Évolution des recrutements",
 	"Évolution des attributions",
-	"Postes occupés et vacants",
+	"Places occupées et vacantes",
 )
 
 
@@ -102,7 +104,9 @@ class DashboardPage(QWidget):
 		charts_grid = QGridLayout()
 		charts_grid.setHorizontalSpacing(12)
 		charts_grid.setVerticalSpacing(12)
-		for index, title in enumerate(DASHBOARD_CHARTS):
+		self.chart_layouts = {}
+		keys = ("postes", "titres", "diplomes", "recrutements", "attributions", "occupation")
+		for index, (key, title) in enumerate(zip(keys, DASHBOARD_CHARTS)):
 			panel = QFrame()
 			panel.setObjectName("surface")
 			panel.setMinimumHeight(155)
@@ -111,14 +115,10 @@ class DashboardPage(QWidget):
 			panel_layout.setContentsMargins(16, 15, 16, 14)
 			heading = QLabel(title)
 			heading.setStyleSheet("font-weight: 600;")
-			empty = QLabel("Aucune donnée fournie par l’API.")
-			empty.setObjectName("mutedText")
-			empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
-			empty.setWordWrap(True)
 			panel_layout.addWidget(heading)
-			panel_layout.addStretch()
-			panel_layout.addWidget(empty)
-			panel_layout.addStretch()
+			content = QVBoxLayout()
+			panel_layout.addLayout(content)
+			self.chart_layouts[key] = content
 			charts_grid.addWidget(panel, index // 2, index % 2)
 		root.addLayout(charts_grid)
 
@@ -128,15 +128,50 @@ class DashboardPage(QWidget):
 		activity_layout.setContentsMargins(17, 15, 17, 15)
 		activity_heading = QLabel("Activités récentes")
 		activity_heading.setStyleSheet("font-weight: 600;")
-		activity_note = QLabel("Aucune activité n’est exposée par le backend actuel.")
-		activity_note.setObjectName("mutedText")
+		self.activity_text = QLabel("Chargement…")
+		self.activity_text.setObjectName("mutedText")
+		self.activity_text.setTextFormat(Qt.TextFormat.PlainText)
+		self.activity_text.setWordWrap(True)
 		activity_layout.addWidget(activity_heading)
-		activity_layout.addWidget(activity_note)
+		activity_layout.addWidget(self.activity_text)
 		root.addWidget(activity)
 		root.addStretch(1)
+		self.set_charts({}, "Chargement…")
+
+	def set_charts(self, charts, empty_message="Aucune donnée enregistrée.") -> None:
+		for key, layout in self.chart_layouts.items():
+			while layout.count():
+				item = layout.takeAt(0)
+				if item.widget():
+					item.widget().deleteLater()
+			rows = charts.get(key, [])
+			if not rows:
+				label = QLabel(empty_message)
+				label.setObjectName("mutedText")
+				label.setWordWrap(True)
+				layout.addWidget(label)
+				continue
+			maximum = max((row["value"] for row in rows), default=0)
+			for row in rows:
+				label = QLabel(f"{row['label']} : {row['value']}")
+				label.setTextFormat(Qt.TextFormat.PlainText)
+				label.setWordWrap(True)
+				layout.addWidget(label)
+				bar = QProgressBar()
+				bar.setObjectName("dashboardBar")
+				bar.setRange(0, max(1, maximum))
+				bar.setValue(row["value"])
+				bar.setTextVisible(False)
+				bar.setMaximumHeight(6)
+				layout.addWidget(bar)
+
+	def set_activities(self, activities, empty_message="Aucune activité enregistrée.") -> None:
+		labels = {"creation": "Création du dossier", "modification": "Modification du dossier", "archivage": "Archivage du dossier", "affectation_poste": "Affectation à un poste", "changement_poste": "Changement de poste", "fin_affectation": "Fin d’affectation", "diplome_declare": "Diplôme déclaré", "diplome_verifie": "Diplôme vérifié", "diplome_rejete": "Diplôme rejeté", "titre_attribue": "Titre attribué", "attribution_refusee": "Attribution refusée", "piece_deposee": "Pièce déposée", "piece_remplacee": "Pièce remplacée", "diplome_revalidation_requise": "Nouvelle vérification requise"}
+		lines = [f"{item['date'][:10]}  ·  {item['personnel']}  ·  {labels.get(item['type'], item['type'].replace('_', ' '))}  ·  {item['auteur']}" for item in activities]
+		self.activity_text.setText("\n".join(lines) if lines else empty_message)
 
 	def set_backend_state(self, online: bool) -> None:
-		message = "Les statistiques seront affichées lorsque l’API les fournira." if online else "API indisponible : les statistiques ne sont pas chargées."
+		message = "" if online else "Serveur indisponible : les données ne sont pas chargées."
 		for value in self.metric_values:
 			value.setToolTip(message)
 
@@ -163,18 +198,27 @@ class WorkspacePage(QWidget):
 		title_stack.addWidget(eyebrow)
 		title_stack.addWidget(title)
 		title_stack.addWidget(description)
+		if spec.page_id == "personnel":
+			guide = QLabel("Sélectionnez une personne dans la liste pour consulter ou modifier son dossier.")
+			guide.setObjectName("mutedText")
+			guide.setWordWrap(True)
+			title_stack.addWidget(guide)
 		heading.addLayout(title_stack, 1)
 
 		if spec.action:
 			action = QPushButton(spec.action)
+			self.action_button = action
 			action.setObjectName("primaryButton")
 			action.setEnabled(False)
-			action.setToolTip("Cette opération nécessite une API métier qui n’est pas encore présente.")
+			action.setToolTip("Cette fonction n’est pas encore disponible.")
 			heading.addWidget(action, 0, Qt.AlignmentFlag.AlignVCenter)
 		root.addLayout(heading)
 
 		if spec.page_id == "settings":
-			self._add_settings_sections(root, spec)
+			message = QLabel("Vous pouvez modifier votre mot de passe depuis cet écran.")
+			message.setObjectName("mutedText")
+			root.addWidget(message)
+			root.addStretch(1)
 			return
 
 		surface = QFrame()
@@ -195,6 +239,9 @@ class WorkspacePage(QWidget):
 			self.filter.setMinimumWidth(150)
 			self.filter.setToolTip("Les filtres s’appliqueront aux résultats fournis par le backend.")
 			toolbar.addWidget(self.filter)
+			self.filter.hide()
+		if spec.page_id in {"corbeille", "notifications"}:
+			self.search_input.setEnabled(False)
 		surface_layout.addLayout(toolbar)
 
 		self.content_stack = QStackedWidget()
@@ -208,7 +255,7 @@ class WorkspacePage(QWidget):
 			table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
 			table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
 			table.verticalHeader().setVisible(False)
-			table.horizontalHeader().setStretchLastSection(True)
+			table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
 			self.records_table = table
 			self.content_stack.addWidget(table)
 
@@ -236,59 +283,39 @@ class WorkspacePage(QWidget):
 		surface_layout.addWidget(self.result_summary)
 		root.addWidget(surface)
 
-		if spec.sections:
-			section_heading = QLabel("Vues et opérations associées")
-			section_heading.setObjectName("eyebrow")
-			root.addWidget(section_heading)
-			sections_grid = QGridLayout()
-			sections_grid.setHorizontalSpacing(10)
-			sections_grid.setVerticalSpacing(10)
-			for index, section in enumerate(spec.sections):
-				section_card = QFrame()
-				section_card.setObjectName("surface")
-				section_card.setMinimumHeight(76)
-				section_layout = QVBoxLayout(section_card)
-				section_layout.setContentsMargins(14, 12, 14, 12)
-				section_title = QLabel(section)
-				section_title.setStyleSheet("font-weight: 600;")
-				section_state = QLabel("Disponible lorsque l’API métier sera raccordée.")
-				section_state.setObjectName("mutedText")
-				section_state.setWordWrap(True)
-				section_layout.addWidget(section_title)
-				section_layout.addWidget(section_state)
-				sections_grid.addWidget(section_card, index // 2, index % 2)
-			root.addLayout(sections_grid)
 		root.addStretch(1)
 
 	def set_backend_state(self, online: bool) -> None:
 		if not hasattr(self, "empty_description"):
 			return
 		if online:
-			self.empty_description.setText("L’API répond, mais ne fournit pas encore les données de ce module.")
+			if self.spec.page_id in {"personnel", "titres", "postes", "diplomes", "utilisateurs", "audit"}:
+				self.empty_description.setText("Aucun élément enregistré ou correspondant à la recherche.")
+			else:
+				self.empty_description.setText("Cette fonctionnalité n’est pas encore disponible.")
 		else:
-			self.empty_description.setText("API indisponible. Aucune donnée fictive n’est chargée.")
+			self.empty_description.setText("API indisponible. Vérifiez la connexion au serveur.")
 
 	def set_search_query(self, query: str) -> None:
 		if hasattr(self, "search_input") and self.search_input.text() != query:
 			self.search_input.setText(query)
 
-	def _add_settings_sections(self, root: QVBoxLayout, spec: PageSpec) -> None:
-		grid = QGridLayout()
-		grid.setHorizontalSpacing(12)
-		grid.setVerticalSpacing(12)
-		for index, section in enumerate(spec.sections):
-			card = QFrame()
-			card.setObjectName("surface")
-			layout = QVBoxLayout(card)
-			layout.setContentsMargins(17, 16, 17, 16)
-			title = QLabel(section)
-			title.setStyleSheet("font-weight: 600;")
-			unavailable = QLabel("Ces informations ne sont pas exposées par l’API actuelle.")
-			unavailable.setObjectName("mutedText")
-			unavailable.setWordWrap(True)
-			layout.addWidget(title)
-			layout.addStretch()
-			layout.addWidget(unavailable)
-			grid.addWidget(card, index // 2, index % 2)
-		root.addLayout(grid)
-		root.addStretch(1)
+
+class InstructionPage(QWidget):
+	def __init__(self, title: str, message: str, navigate) -> None:
+		super().__init__()
+		layout = QVBoxLayout(self)
+		layout.setContentsMargins(0, 0, 0, 0)
+		heading = QLabel(title)
+		heading.setObjectName("pageTitle")
+		layout.addWidget(heading)
+		description = QLabel(message)
+		description.setWordWrap(True)
+		description.setObjectName("pageDescription")
+		layout.addWidget(description)
+		button = QPushButton("Ouvrir la liste du personnel")
+		button.setObjectName("primaryButton")
+		button.setMaximumWidth(240)
+		button.clicked.connect(lambda: navigate("personnel"))
+		layout.addWidget(button)
+		layout.addStretch(1)

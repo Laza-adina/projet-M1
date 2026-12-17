@@ -11,3 +11,7 @@ SIGPCU/cmake-build-*/
 frontend/desktop/build/
 frontend/desktop/dist/
 frontend/desktop/*.spec
+
+*.db
+backend/storage/
+backend/demo-data/

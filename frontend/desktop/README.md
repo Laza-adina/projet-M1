@@ -15,9 +15,7 @@ python -m pip install -r requirements.txt
 python main.py
 ```
 
-L'URL de l'API peut être changée avec la variable `SIGPCU_API_URL` (par exemple `http://127.0.0.1:8000/api`). Les identifiants de connexion configurés dans le client sont `admin` / `admin`.
-
-La connexion est locale au client et ne constitue pas un mécanisme d’authentification sécurisé. Le backend ne fournit actuellement aucun service de comptes ou de rôles.
+L’URL de l’API peut être changée avec la variable `SIGPCU_API_URL` (par exemple `http://127.0.0.1:8000/api`). La connexion utilise les comptes du backend ; créer le premier administrateur avec la commande décrite dans le README principal.
 
 ## Générer l'exécutable Windows
 
@@ -41,9 +39,7 @@ Le script installe les dépendances puis crée `frontend/desktop/dist/SIGPCU` (s
 
 ## Périmètre raccordé
 
-Le backend présent expose uniquement `GET /api/health` et `POST /api/statistics/rate`. Le client vérifie l'état de santé de façon asynchrone et utilise des icônes monochromes dessinées avec Qt. Les pages affichent des états vides explicites et les actions métier restent indisponibles tant que leurs API ne sont pas fournies. Aucune personne, statistique ou activité fictive n'est affichée et aucune règle métier n'est réimplémentée côté interface.
-
-Le dépôt ne contient pas de fichier Excel de fonctionnalités ni de cahier des charges distinct : les seules références disponibles sont la demande SIGPCU de l'utilisateur et `docs/conception.md`.
+La connexion, la recherche, la création, la modification et l’archivage des dossiers du personnel, leur historique et la consultation, création et modification des catalogues de titres, postes et diplômes utilisent l’API. Les diplômes obtenus, leur vérification, les exigences des titres, l’éligibilité, l’attribution et le calcul d’une fréquence sont également reliés à l’API. Les autres écrans restent à raccorder. Le serveur doit être déployé sur HTTPS pour les clients distants.
 
 ## Vérification
 
@@ -51,3 +47,10 @@ Le dépôt ne contient pas de fichier Excel de fonctionnalités ni de cahier des
 $env:QT_QPA_PLATFORM = "offscreen"
 python -m unittest discover -s tests -v
 ```
+
+
+### Affectations aux postes
+
+Depuis un dossier du personnel dans Qt, le bouton « Affectations aux postes » permet de consulter les affectations et, selon les droits, d’affecter la personne, de changer son poste ou de retirer l’affectation en cours. L’API vérifie la capacité et conserve l’historique ; une affectation active doit être retirée avant l’archivage du dossier.
+
+La date d’effet est limitée à la date du jour dans cette première version. Les affectations rétroactives ou futures ne sont pas encore prises en charge. La création automatique des tables n’est pas un mécanisme de migration ; avant tout usage avec des données existantes, prévoir et tester une migration et une sauvegarde.

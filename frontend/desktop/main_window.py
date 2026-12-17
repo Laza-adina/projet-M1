@@ -1,13 +1,19 @@
-"""Main SIGPCU desktop shell: shared navigation, toolbar and page stack."""
+# main_window.py
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
 	QApplication,
+	QDialog,
+	QDialogButtonBox,
+	QFormLayout,
+	QMessageBox,
+	QTableWidgetItem,
+	QPlainTextEdit,
 	QFrame,
 	QHBoxLayout,
 	QLabel,
@@ -23,9 +29,13 @@ from PySide6.QtWidgets import (
 )
 
 from api_client import ApiClient
+from career_dialogs import AssignmentDialog, AttributionDialog, DegreeDialog, PositionRequirementsDialog, RequirementsDialog, StatisticsDialog
+from career_report_dialog import CareerReportDialog
+from perspectives_dialog import PerspectivesDialog
 from icons import icon_for, icon_size
 from login_page import LoginPage
-from pages import DashboardPage, PAGE_SPECS, WorkspacePage
+from user_dialogs import PasswordDialog, PermissionsDialog, UserDialog
+from pages import DashboardPage, InstructionPage, PAGE_SPECS, WorkspacePage
 
 
 NAVIGATION_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
@@ -255,12 +265,143 @@ class MainWindow(QMainWindow):
 		for page_id, spec in PAGE_SPECS.items():
 			if page_id == "dashboard":
 				continue
-			page = WorkspacePage(spec)
+			if page_id == "attribution":
+				page = InstructionPage(spec.title, "Pour contrôler ou attribuer un titre, ouvrez la liste du personnel, sélectionnez une personne puis cliquez sur « Éligibilité et attribution ».", self.navigate)
+			elif page_id == "carriere":
+				page = InstructionPage(spec.title, "Pour consulter l’historique ou le rapport de carrière, ouvrez la liste du personnel, sélectionnez une personne puis choisissez l’action correspondante.", self.navigate)
+			else:
+				page = WorkspacePage(spec)
 			self.pages[page_id] = page
 			self.page_indices[page_id] = self.page_stack.addWidget(page)
 
 		self.api_client = ApiClient(self, auto_check=check_api)
+		self.statistics_button = QPushButton("Calcul manuel d’une fréquence")
+		self.statistics_button.setObjectName("secondaryButton")
+		self.statistics_button.setMaximumWidth(260)
+		self.statistics_button.setToolTip("Calcul manuel sur des nombres saisis ; ce résultat ne prévoit pas une carrière.")
+		self.statistics_button.clicked.connect(self._open_statistics)
+		self.pages["dashboard"].layout().insertWidget(self.pages["dashboard"].layout().count() - 1, self.statistics_button, 0, Qt.AlignmentFlag.AlignRight)
 		self.api_client.health_changed.connect(self._update_api_state)
+		self.api_client.dashboard_loaded.connect(self._show_dashboard)
+		self.api_client.users_loaded.connect(self._show_users)
+		self.api_client.security_events_loaded.connect(self._show_security_events)
+		self._user_records = {}
+		self._user_offset = 0
+		self._security_offset = 0
+		self._current_username = ""
+		users_page = self.pages["utilisateurs"]
+		users_page.action_button.clicked.connect(self._create_user)
+		self.edit_user_button = QPushButton("Modifier le compte")
+		self.reset_user_button = QPushButton("Réinitialiser le mot de passe")
+		self.previous_users_button = QPushButton("Précédent")
+		self.next_users_button = QPushButton("Suivant")
+		user_controls = QHBoxLayout()
+		for button in (self.edit_user_button, self.reset_user_button, self.previous_users_button, self.next_users_button):
+			button.setEnabled(False)
+			user_controls.addWidget(button)
+		users_page.layout().insertLayout(2, user_controls)
+		self.edit_user_button.clicked.connect(self._edit_user)
+		self.reset_user_button.clicked.connect(self._reset_user_password)
+		self.previous_users_button.clicked.connect(lambda: self._change_users_page(-25))
+		self.next_users_button.clicked.connect(lambda: self._change_users_page(25))
+		users_page.records_table.itemSelectionChanged.connect(self._update_user_buttons)
+		self._user_search_timer = QTimer(self)
+		self._user_search_timer.setSingleShot(True)
+		self._user_search_timer.setInterval(300)
+		self._user_search_timer.timeout.connect(self._search_users)
+		users_page.search_input.textChanged.connect(lambda _: self._user_search_timer.start())
+		self.pages["audit"].search_input.setEnabled(False)
+		if hasattr(self.pages["audit"], "filter"):
+			self.pages["audit"].filter.setEnabled(False)
+		self.previous_audit_button = QPushButton("Précédent")
+		self.next_audit_button = QPushButton("Suivant")
+		audit_controls = QHBoxLayout()
+		audit_controls.addWidget(self.previous_audit_button)
+		audit_controls.addWidget(self.next_audit_button)
+		self.pages["audit"].layout().insertLayout(2, audit_controls)
+		self.previous_audit_button.setEnabled(False)
+		self.next_audit_button.setEnabled(False)
+		self.previous_audit_button.clicked.connect(lambda: self._change_audit_page(-50))
+		self.next_audit_button.clicked.connect(lambda: self._change_audit_page(50))
+		self.permissions_button = QPushButton("Consulter les droits par rôle")
+		self.permissions_button.clicked.connect(self._show_permissions)
+		users_page.layout().insertWidget(3, self.permissions_button)
+		self.change_password_button = QPushButton("Changer mon mot de passe")
+		self.change_password_button.clicked.connect(self._change_my_password)
+		self.pages["settings"].layout().insertWidget(1, self.change_password_button)
+		self.api_client.login_finished.connect(self._login_finished)
+		self.api_client.personnel_loaded.connect(self._show_personnel)
+		self.api_client.personnel_saved.connect(self._personnel_saved)
+		self.api_client.personnel_archived.connect(self._personnel_archived)
+		self.api_client.history_loaded.connect(self._show_history)
+		self.api_client.catalogue_loaded.connect(self._show_catalogue)
+		self.api_client.catalogue_saved.connect(self._catalogue_saved)
+		self._catalogue_records = {}
+		self._catalogue_edit_buttons = {}
+		for catalogue_name in ("titres", "postes", "diplomes"):
+			catalogue_page = self.pages[catalogue_name]
+			catalogue_page.action_button.clicked.connect(lambda checked=False, name=catalogue_name: self._catalogue_form(name))
+			button = QPushButton("Modifier l’élément sélectionné")
+			button.setEnabled(False)
+			button.clicked.connect(lambda checked=False, name=catalogue_name: self._edit_catalogue(name))
+			catalogue_page.layout().insertWidget(2, button)
+			self._catalogue_edit_buttons[catalogue_name] = button
+			catalogue_page.records_table.itemSelectionChanged.connect(lambda name=catalogue_name: self._update_catalogue_button(name))
+			catalogue_page.search_input.textChanged.connect(lambda query, name=catalogue_name: self._filter_catalogue(name, query))
+			catalogue_page.filter.setEnabled(False)
+			catalogue_page.filter.setToolTip("Le filtre par statut n’est pas encore disponible.")
+		self._personnel_records = {}
+		self._personnel_offset = 0
+		self._personnel_total = 0
+		self._personnel_role = ""
+		self._search_timer = QTimer(self)
+		self._search_timer.setSingleShot(True)
+		self._search_timer.setInterval(300)
+		self._search_timer.timeout.connect(self._search_personnel)
+		personnel_page = self.pages["personnel"]
+		personnel_page.filter.setEnabled(False)
+		personnel_page.filter.setToolTip("Le filtre par statut n’est pas encore disponible.")
+		personnel_page.search_input.textChanged.connect(lambda _: self._search_timer.start())
+		personnel_page.records_table.itemSelectionChanged.connect(self._update_personnel_buttons)
+		controls = QHBoxLayout()
+		self.edit_personnel_button = QPushButton("Modifier")
+		self.archive_personnel_button = QPushButton("Archiver")
+		self.history_personnel_button = QPushButton("Historique")
+		self.report_personnel_button = QPushButton("Rapport de carrière")
+		self.perspectives_personnel_button = QPushButton("Perspectives")
+		self.assignment_personnel_button = QPushButton("Affectations aux postes")
+		self.degrees_personnel_button = QPushButton("Diplômes obtenus")
+		self.attribution_personnel_button = QPushButton("Éligibilité et attribution")
+		self.previous_personnel_button = QPushButton("Précédent")
+		self.next_personnel_button = QPushButton("Suivant")
+		for button in (self.edit_personnel_button, self.archive_personnel_button, self.history_personnel_button, self.previous_personnel_button, self.next_personnel_button):
+			controls.addWidget(button)
+			button.setEnabled(False)
+		personnel_page.layout().insertLayout(2, controls)
+		career_controls = QHBoxLayout()
+		for button in (self.assignment_personnel_button, self.degrees_personnel_button, self.attribution_personnel_button, self.report_personnel_button, self.perspectives_personnel_button):
+			button.setEnabled(False)
+			career_controls.addWidget(button)
+		personnel_page.layout().insertLayout(3, career_controls)
+		self.assignment_personnel_button.clicked.connect(self._open_assignment)
+		self.report_personnel_button.clicked.connect(self._open_career_report)
+		self.perspectives_personnel_button.clicked.connect(self._open_perspectives)
+		self.degrees_personnel_button.clicked.connect(self._open_degrees)
+		self.attribution_personnel_button.clicked.connect(self._open_attribution)
+		self.requirements_button = QPushButton("Exigences du titre sélectionné")
+		self.requirements_button.setEnabled(False)
+		self.requirements_button.clicked.connect(self._open_requirements)
+		self.pages["titres"].layout().insertWidget(3, self.requirements_button)
+		self.position_requirements_button = QPushButton("Titres requis pour le poste sélectionné")
+		self.position_requirements_button.setEnabled(False)
+		self.position_requirements_button.clicked.connect(self._open_position_requirements)
+		self.pages["postes"].layout().insertWidget(3, self.position_requirements_button)
+		self.edit_personnel_button.clicked.connect(self._edit_personnel)
+		self.archive_personnel_button.clicked.connect(self._archive_personnel)
+		self.history_personnel_button.clicked.connect(self._load_history)
+		self.previous_personnel_button.clicked.connect(lambda: self._change_personnel_page(-25))
+		self.next_personnel_button.clicked.connect(lambda: self._change_personnel_page(25))
+		self.pages["personnel"].action_button.clicked.connect(self._create_personnel)
 		self.login_page.login_requested.connect(self.authenticate)
 
 		search_shortcut = QShortcut(QKeySequence("Ctrl+K"), self)
@@ -275,22 +416,430 @@ class MainWindow(QMainWindow):
 			QApplication.instance().setStyleSheet(stylesheet.read_text(encoding="utf-8"))
 
 	def authenticate(self, username: str, password: str) -> None:
-		if username != "admin" or password != "admin":
-			self.login_page.show_error("Identifiant ou mot de passe incorrect.")
+		self.login_page.login_button.setEnabled(False)
+		self.api_client.login(username, password)
+
+	def _login_finished(self, success: bool, payload: object) -> None:
+		self.login_page.login_button.setEnabled(True)
+		if not success:
+			detail = payload.get("detail", "Connexion impossible.")
+			self.login_page.show_error(detail if isinstance(detail, str) else "Vérifiez les informations saisies.")
 			return
-		self.sidebar.account_title.setText("admin")
-		self.sidebar.account_role.setText("Administrateur")
+		self._current_username = payload["username"]
+		self.sidebar.account_title.setText(payload["username"])
+		self.sidebar.account_role.setText(payload["role"])
+		self._personnel_role = payload["role"]
+		is_admin = payload["role"] == "administrateur"
+		self.sidebar._nav_buttons["utilisateurs"].setVisible(is_admin)
+		self.sidebar._nav_buttons["audit"].setVisible(is_admin)
+		self.pages["utilisateurs"].action_button.setEnabled(is_admin)
+		self.pages["personnel"].action_button.setEnabled(payload["role"] in ("administrateur", "gestionnaire_rh"))
+		for name in ("titres", "postes", "diplomes"):
+			allowed = payload["role"] in ("administrateur", "gestionnaire_rh") or (name == "titres" and payload["role"] == "responsable_titres")
+			self.pages[name].action_button.setEnabled(allowed)
 		self.root_stack.setCurrentWidget(self.workspace)
 		self.navigate("dashboard")
 
 	def sign_out(self) -> None:
-		self.login_page.username_input.setText("admin")
-		self.login_page.password_input.setText("admin")
+		for dialog in self.findChildren(QDialog):
+			dialog.close()
+		self.api_client.logout()
+		self._personnel_role = ""
+		self._current_username = ""
+		self._user_records.clear()
+		self.pages["utilisateurs"].records_table.setRowCount(0)
+		self.pages["audit"].records_table.setRowCount(0)
+		for value in self.pages["dashboard"].metric_values:
+			value.setText("—")
+		self._personnel_records.clear()
+		self.pages["personnel"].records_table.setRowCount(0)
+		for name in ("titres", "postes", "diplomes"):
+			self.pages[name].records_table.setRowCount(0)
+		self._catalogue_records.clear()
+		self.login_page.password_input.clear()
 		self.login_page.error_label.hide()
 		self.root_stack.setCurrentWidget(self.login_page)
 
+	def _show_personnel(self, success: bool, payload: object) -> None:
+		page = self.pages["personnel"]
+		if not success:
+			self._personnel_records.clear()
+			page.records_table.setRowCount(0)
+			page.content_stack.setCurrentIndex(1)
+			page.result_summary.setText("Données indisponibles")
+			page.empty_description.setText("Impossible de charger le personnel. Vérifiez la connexion au serveur.")
+			return
+		items = payload["items"]
+		self._personnel_records = {item["id"]: item for item in items}
+		self._personnel_total = payload["total"]
+		self._personnel_offset = payload["offset"]
+		self.previous_personnel_button.setEnabled(self._personnel_offset > 0)
+		self.next_personnel_button.setEnabled(self._personnel_offset + len(items) < self._personnel_total)
+		table = page.records_table
+		table.setSortingEnabled(False)
+		table.setRowCount(len(items))
+		for row, item in enumerate(items):
+			values = (item["matricule"], f"{item['nom']} {item['prenoms']}", item["sexe"], item["date_naissance"], item.get("poste_actuel") or "Aucun", ", ".join(item.get("titres_detenus", [])) or "Aucun", item["date_recrutement"], item["statut"])
+			for column, value in enumerate(values):
+				cell = QTableWidgetItem(value)
+				cell.setData(Qt.ItemDataRole.UserRole, item["id"])
+				table.setItem(row, column, cell)
+		table.setSortingEnabled(True)
+		page.content_stack.setCurrentWidget(table if items else page.content_stack.widget(1))
+		page.empty_description.setText("Aucun dossier enregistré.")
+		page.result_summary.setText(f"{len(items)} affiché(s) sur {payload['total']}")
+		self._update_personnel_buttons()
+
+	def _create_personnel(self) -> None:
+		self._personnel_form()
+
+	def _personnel_form(self, record=None) -> None:
+		dialog = QDialog(self)
+		dialog.setWindowTitle("Modifier le personnel" if record else "Ajouter un membre du personnel")
+		layout = QFormLayout(dialog)
+		fields = {}
+		for key, label in (("matricule", "Matricule"), ("nom", "Nom"), ("prenoms", "Prénoms"), ("sexe", "Sexe"), ("date_naissance", "Date de naissance (AAAA-MM-JJ)"), ("lieu_naissance", "Lieu de naissance"), ("contact", "Contact"), ("adresse", "Adresse"), ("date_recrutement", "Date de recrutement (AAAA-MM-JJ)"), ("statut", "Statut")):
+			field = QLineEdit()
+			if record:
+				field.setText(str(record.get(key, "")))
+			fields[key] = field
+			layout.addRow(label, field)
+		buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
+		buttons.accepted.connect(dialog.accept)
+		buttons.rejected.connect(dialog.reject)
+		layout.addRow(buttons)
+		if dialog.exec() == QDialog.DialogCode.Accepted:
+			data = {key: field.text().strip() for key, field in fields.items()}
+			if record:
+				self.api_client.update_personnel(record["id"], data)
+			else:
+				self.api_client.create_personnel(data)
+
+	def _personnel_saved(self, success: bool, payload: object) -> None:
+		if success:
+			self._refresh_personnel()
+		else:
+			detail = payload.get("detail", "Impossible d’enregistrer le dossier.")
+			QMessageBox.warning(self, "Enregistrement", detail if isinstance(detail, str) else "Vérifiez les champs et les dates.")
+
+	def _personnel_archived(self, success: bool, payload: object) -> None:
+		if success and self._personnel_offset and len(self._personnel_records) == 1:
+			self._personnel_offset = max(0, self._personnel_offset - 25)
+		self._personnel_saved(success, payload)
+
+	def _show_permissions(self) -> None:
+		dialog = PermissionsDialog(self.api_client, self)
+		dialog.open()
+		dialog.start()
+
+	def _refresh_users(self) -> None:
+		self.api_client.load_users(self.pages["utilisateurs"].search_input.text().strip(), self._user_offset)
+
+	def _search_users(self) -> None:
+		self._user_offset = 0
+		if self._personnel_role == "administrateur" and self.api_client._token:
+			self._refresh_users()
+
+	def _change_users_page(self, delta: int) -> None:
+		self._user_offset = max(0, self._user_offset + delta)
+		self._refresh_users()
+
+	def _show_users(self, success: bool, payload: object) -> None:
+		page = self.pages["utilisateurs"]
+		if not success:
+			page.empty_description.setText("Impossible de charger les comptes.")
+			return
+		items = payload["items"]
+		self._user_records = {item["id"]: item for item in items}
+		self._user_offset = payload["offset"]
+		table = page.records_table
+		table.setSortingEnabled(False)
+		table.setRowCount(len(items))
+		for row, item in enumerate(items):
+			for col, value in enumerate((item["username"], item["role"], "Actif" if item["active"] else "Désactivé")):
+				cell = QTableWidgetItem(value)
+				cell.setData(Qt.ItemDataRole.UserRole, item["id"])
+				table.setItem(row, col, cell)
+		table.setSortingEnabled(True)
+		page.content_stack.setCurrentWidget(table if items else page.content_stack.widget(1))
+		page.empty_description.setText("Aucun compte ne correspond à la recherche.")
+		page.result_summary.setText(f"{len(items)} affiché(s) sur {payload['total']}")
+		self.previous_users_button.setEnabled(self._user_offset > 0)
+		self.next_users_button.setEnabled(self._user_offset + len(items) < payload["total"])
+		self._update_user_buttons()
+
+	def _selected_user(self):
+		items = self.pages["utilisateurs"].records_table.selectedItems()
+		return self._user_records.get(items[0].data(Qt.ItemDataRole.UserRole)) if items else None
+
+	def _update_user_buttons(self) -> None:
+		user = self._selected_user()
+		allowed = bool(user and self._personnel_role == "administrateur" and user["username"] != self._current_username)
+		self.edit_user_button.setEnabled(allowed)
+		self.reset_user_button.setEnabled(allowed)
+
+	def _create_user(self) -> None:
+		dialog = UserDialog(self.api_client, parent=self)
+		dialog.updated.connect(self._refresh_users)
+		dialog.open()
+
+	def _edit_user(self) -> None:
+		user = self._selected_user()
+		if user:
+			dialog = UserDialog(self.api_client, user, self)
+			dialog.updated.connect(self._refresh_users)
+			dialog.open()
+
+	def _reset_user_password(self) -> None:
+		user = self._selected_user()
+		if user:
+			dialog = PasswordDialog(self.api_client, user, self)
+			dialog.open()
+
+	def _change_my_password(self) -> None:
+		dialog = PasswordDialog(self.api_client, parent=self)
+		dialog.updated.connect(self.sign_out)
+		dialog.open()
+
+	def _change_audit_page(self, delta: int) -> None:
+		self._security_offset = max(0, self._security_offset + delta)
+		self.api_client.load_security_events(self._security_offset)
+
+	def _show_security_events(self, success: bool, payload: object) -> None:
+		page = self.pages["audit"]
+		if not success:
+			page.empty_description.setText("Impossible de charger le journal de sécurité.")
+			return
+		items = payload["items"]
+		self._security_offset = payload["offset"]
+		table = page.records_table
+		table.setSortingEnabled(False)
+		table.setRowCount(len(items))
+		for row, item in enumerate(items):
+			values = (item["occurred_at"], item["username"] or "—", item["action"], str(item["actor_id"] or "—"), item["details"] or "—")
+			for col, value in enumerate(values):
+				table.setItem(row, col, QTableWidgetItem(value))
+		table.setSortingEnabled(True)
+		page.content_stack.setCurrentWidget(table if items else page.content_stack.widget(1))
+		page.empty_description.setText("Aucun événement enregistré.")
+		page.result_summary.setText(f"{len(items)} affiché(s) sur {payload['total']}")
+		self.previous_audit_button.setEnabled(self._security_offset > 0)
+		self.next_audit_button.setEnabled(self._security_offset + len(items) < payload["total"])
+
+	def _show_dashboard(self, success: bool, payload: object) -> None:
+		keys = ("personnel_total", "personnel_affecte", "postes_occupes", "places_vacantes", "titres_attribues", "diplomes_a_verifier")
+		page = self.pages["dashboard"]
+		for label, key in zip(page.metric_values, keys):
+			label.setText(str(payload[key]) if success and key in payload else "—")
+			label.setToolTip("" if success else "Impossible de charger cet indicateur.")
+		if success:
+			page.set_charts(payload.get("graphiques", {}))
+			page.set_activities(payload.get("activites_recentes", []))
+		else:
+			page.set_charts({}, "Impossible de charger les données.")
+			page.set_activities([], "Impossible de charger les activités.")
+
+	def _open_statistics(self) -> None:
+		dialog = StatisticsDialog(self.api_client, self)
+		dialog.open()
+
+	def _open_perspectives(self) -> None:
+		record = self._selected_personnel()
+		if record:
+			dialog = PerspectivesDialog(self.api_client, record, self)
+			dialog.open()
+			dialog.start()
+
+	def _open_career_report(self) -> None:
+		record = self._selected_personnel()
+		if record:
+			dialog = CareerReportDialog(self.api_client, record, self)
+			dialog.open()
+			dialog.start()
+
+	def _open_assignment(self) -> None:
+		record = self._selected_personnel()
+		if record:
+			dialog = AssignmentDialog(self.api_client, record, self._personnel_role in ("administrateur", "gestionnaire_rh"), self)
+			dialog.finished.connect(lambda _result: self._refresh_personnel() if self.api_client._token else None)
+			dialog.open()
+			dialog.start()
+
+	def _open_degrees(self) -> None:
+		record = self._selected_personnel()
+		if record:
+			dialog = DegreeDialog(self.api_client, record, self._personnel_role in ("administrateur", "gestionnaire_rh"), self)
+			dialog.open()
+			dialog.start()
+
+	def _open_attribution(self) -> None:
+		record = self._selected_personnel()
+		if record:
+			dialog = AttributionDialog(self.api_client, record, self._personnel_role in ("administrateur", "gestionnaire_rh", "responsable_titres"), self)
+			dialog.open()
+			dialog.start()
+
+	def _open_position_requirements(self) -> None:
+		selected = self.pages["postes"].records_table.selectedItems()
+		if selected:
+			record = self._catalogue_records.get("postes", {}).get(selected[0].data(Qt.ItemDataRole.UserRole))
+			if record and self._personnel_role == "administrateur":
+				dialog = PositionRequirementsDialog(self.api_client, record, self)
+				dialog.open()
+				dialog.start()
+
+	def _open_requirements(self) -> None:
+		selected = self.pages["titres"].records_table.selectedItems()
+		if selected:
+			record = self._catalogue_records.get("titres", {}).get(selected[0].data(Qt.ItemDataRole.UserRole))
+			if record:
+				dialog = RequirementsDialog(self.api_client, record, self._personnel_role, self)
+				dialog.open()
+				dialog.start()
+
+	def _selected_personnel(self):
+		table = self.pages["personnel"].records_table
+		selected = table.selectedItems()
+		return self._personnel_records.get(selected[0].data(Qt.ItemDataRole.UserRole)) if selected else None
+
+	def _update_personnel_buttons(self) -> None:
+		selected = self._selected_personnel() is not None
+		can_edit = self._personnel_role in ("administrateur", "gestionnaire_rh")
+		self.edit_personnel_button.setEnabled(selected and can_edit)
+		self.archive_personnel_button.setEnabled(selected and can_edit)
+		self.history_personnel_button.setEnabled(selected)
+		self.report_personnel_button.setEnabled(selected)
+		self.perspectives_personnel_button.setEnabled(selected)
+		self.assignment_personnel_button.setEnabled(selected)
+		self.degrees_personnel_button.setEnabled(selected)
+		self.attribution_personnel_button.setEnabled(selected)
+
+	def _edit_personnel(self) -> None:
+		record = self._selected_personnel()
+		if record:
+			self._personnel_form(record)
+
+	def _archive_personnel(self) -> None:
+		record = self._selected_personnel()
+		if record and QMessageBox.question(self, "Archiver", f"Archiver le dossier de {record['nom']} {record['prenoms']} ?") == QMessageBox.StandardButton.Yes:
+			self.api_client.archive_personnel(record["id"])
+
+	def _load_history(self) -> None:
+		record = self._selected_personnel()
+		if record:
+			self.api_client.load_history(record["id"])
+
+	def _show_history(self, success: bool, payload: object) -> None:
+		if not success:
+			QMessageBox.warning(self, "Historique", "Impossible de charger l’historique.")
+			return
+		dialog = QDialog(self)
+		dialog.setWindowTitle("Historique de carrière")
+		dialog.resize(650, 400)
+		layout = QVBoxLayout(dialog)
+		view = QPlainTextEdit()
+		view.setReadOnly(True)
+		view.setPlainText("\n\n".join(f"{event['recorded_at']} — {event['event_type']} (auteur : {event['actor_id']})\nAvant : {event['previous_value'] or '—'}\nAprès : {event['new_value'] or '—'}" for event in payload) or "Aucun événement.")
+		layout.addWidget(view)
+		dialog.exec()
+
+	def _refresh_personnel(self) -> None:
+		self.api_client.load_personnel(self.pages["personnel"].search_input.text().strip(), self._personnel_offset)
+
+	def _search_personnel(self) -> None:
+		self._personnel_offset = 0
+		if self.api_client._token:
+			self._refresh_personnel()
+
+	def _change_personnel_page(self, delta: int) -> None:
+		self._personnel_offset = max(0, self._personnel_offset + delta)
+		self._refresh_personnel()
+
+	def _show_catalogue(self, name: str, success: bool, payload: object) -> None:
+		page = self.pages[name]
+		if not success:
+			page.empty_description.setText("Impossible de charger le catalogue.")
+			return
+		self._catalogue_records[name] = {item["id"]: item for item in payload}
+		table = page.records_table
+		table.setSortingEnabled(False)
+		table.setRowCount(len(payload))
+		keys = {"titres": ("code", "libelle", "description", "rang"), "postes": ("code", "intitule", "departement", "niveau", "capacite"), "diplomes": ("code", "intitule", "niveau", "domaine")}[name]
+		for row, item in enumerate(payload):
+			for column, key in enumerate(keys):
+				cell = QTableWidgetItem(str(item[key]))
+				cell.setData(Qt.ItemDataRole.UserRole, item["id"])
+				table.setItem(row, column, cell)
+		table.setSortingEnabled(True)
+		page.content_stack.setCurrentWidget(table if payload else page.content_stack.widget(1))
+		page.empty_description.setText("Aucun élément enregistré.")
+		page.result_summary.setText(f"{len(payload)} résultat(s)")
+		self._update_catalogue_button(name)
+		self._filter_catalogue(name, page.search_input.text())
+
+	def _filter_catalogue(self, name: str, query: str) -> None:
+		table = self.pages[name].records_table
+		query = query.casefold().strip()
+		for row in range(table.rowCount()):
+			matches = any(query in table.item(row, column).text().casefold() for column in range(table.columnCount()) if table.item(row, column))
+			table.setRowHidden(row, not matches)
+
+	def _update_catalogue_button(self, name: str) -> None:
+		selected = bool(self.pages[name].records_table.selectedItems())
+		allowed = self._personnel_role in ("administrateur", "gestionnaire_rh") or (name == "titres" and self._personnel_role == "responsable_titres")
+		self._catalogue_edit_buttons[name].setEnabled(selected and allowed)
+		if name == "titres" and hasattr(self, "requirements_button"):
+			self.requirements_button.setEnabled(selected and allowed)
+		if name == "postes" and hasattr(self, "position_requirements_button"):
+			self.position_requirements_button.setEnabled(selected and self._personnel_role == "administrateur")
+
+	def _edit_catalogue(self, name: str) -> None:
+		selected = self.pages[name].records_table.selectedItems()
+		if selected:
+			record = self._catalogue_records.get(name, {}).get(selected[0].data(Qt.ItemDataRole.UserRole))
+			if record:
+				self._catalogue_form(name, record)
+
+	def _catalogue_form(self, name: str, record=None) -> None:
+		definitions = {
+			"titres": (("code", "Code"), ("libelle", "Libellé"), ("description", "Description"), ("rang", "Rang")),
+			"postes": (("code", "Code"), ("intitule", "Intitulé"), ("description", "Description"), ("departement", "Département"), ("niveau", "Niveau"), ("capacite", "Capacité")),
+			"diplomes": (("code", "Code"), ("intitule", "Intitulé"), ("niveau", "Niveau"), ("domaine", "Domaine")),
+		}
+		dialog = QDialog(self)
+		dialog.setWindowTitle(("Modifier — " if record else "Ajouter — ") + PAGE_SPECS[name].title)
+		layout = QFormLayout(dialog)
+		fields = {}
+		for key, label in definitions[name]:
+			field = QLineEdit(str(record.get(key, "")) if record else ("1" if key == "capacite" else "0" if key == "rang" else ""))
+			fields[key] = field
+			layout.addRow(label, field)
+		buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
+		buttons.accepted.connect(dialog.accept)
+		buttons.rejected.connect(dialog.reject)
+		layout.addRow(buttons)
+		if dialog.exec() == QDialog.DialogCode.Accepted:
+			data = {key: field.text().strip() for key, field in fields.items()}
+			for key in ("rang", "capacite"):
+				if key in data:
+					try:
+						data[key] = int(data[key])
+					except ValueError:
+						QMessageBox.warning(self, "Validation", f"Le champ {key} doit être un nombre entier.")
+						return
+			self.api_client.save_catalogue(name, data, record["id"] if record else None)
+
+	def _catalogue_saved(self, name: str, success: bool, payload: object) -> None:
+		if success:
+			self.api_client.load_catalogue(name)
+		else:
+			detail = payload.get("detail", "Impossible d’enregistrer l’élément.")
+			QMessageBox.warning(self, "Enregistrement", detail if isinstance(detail, str) else "Vérifiez les champs saisis.")
+
 	def navigate(self, page_id: str) -> None:
 		if page_id not in self.page_indices:
+			return
+		if page_id in ("utilisateurs", "audit") and self._personnel_role != "administrateur":
 			return
 		self.current_page_id = page_id
 		self.page_stack.setCurrentIndex(self.page_indices[page_id])
@@ -298,6 +847,16 @@ class MainWindow(QMainWindow):
 		self.top_title.setText(spec.title)
 		self.breadcrumb.setText(f"SIGPCU  /  {spec.group}  /  {spec.title}")
 		self.sidebar.set_active_page(page_id)
+		if page_id == "dashboard" and self.api_client._token:
+			self.api_client.load_dashboard()
+		elif page_id == "personnel" and self.api_client._token:
+			self._refresh_personnel()
+		elif page_id == "utilisateurs" and self.api_client._token:
+			self._refresh_users()
+		elif page_id == "audit" and self.api_client._token:
+			self.api_client.load_security_events(self._security_offset)
+		elif page_id in ("titres", "postes", "diplomes") and self.api_client._token:
+			self.api_client.load_catalogue(page_id)
 
 	def _search_current_module(self, query: str) -> None:
 		if query and self.current_page_id != "personnel":
