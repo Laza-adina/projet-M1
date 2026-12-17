@@ -1,28 +1,32 @@
+/* theme.qss */
 QWidget {
 	color: #111111;
 	font-family: "Roboto", "Segoe UI", Arial, sans-serif;
 	font-size: 10pt;
 }
-QMainWindow, #workspace, #pageScroll, #pageCanvas { background: #F5F5F5; }
-QFrame#sidebar { background: #FFFFFF; border-right: 1px solid #E5E5E5; }
-QFrame#topbar { background: #FFFFFF; border-bottom: 1px solid #E5E5E5; }
-QWidget#loginPage { background: #F5F5F5; }
+QMainWindow, #workspace, #pageScroll, #pageCanvas { background: #FFFFFF; }
+QFrame#sidebar { background: #6E1523; border-right: 1px solid #6E1523; }
+QFrame#topbar { background: #6E1523; border-bottom: 1px solid #6E1523; }
+QWidget#loginPage { background: #6E1523; }
 QFrame#loginCard { background: #FFFFFF; border: 1px solid #E5E5E5; border-radius: 10px; }
 QLabel#brandMark { background: #111111; color: #FFFFFF; border-radius: 8px; font-size: 17pt; font-weight: 700; }
 QLabel#brandName { font-size: 13pt; font-weight: 700; letter-spacing: 1px; }
 QLabel#brandSubtitle, QLabel#mutedText, QLabel#breadcrumb { color: #777777; }
-QLabel#sectionCaption { color: #777777; font-size: 8pt; font-weight: 600; letter-spacing: 1px; padding: 10px 8px 4px; }
+QFrame#sidebar QLabel { color: #FFFFFF; }
+QFrame#sidebar QLabel#brandSubtitle, QFrame#sidebar QLabel#mutedText, QFrame#topbar QLabel#breadcrumb { color: #F2DDE1; }
+QFrame#topbar QLabel { color: #FFFFFF; }
+QLabel#sectionCaption { color: #FFFFFF; font-size: 8pt; font-weight: 600; letter-spacing: 1px; padding: 10px 8px 4px; }
 QToolButton[navButton="true"] {
 	min-height: 38px;
 	padding: 0 10px;
 	border: none;
 	border-radius: 6px;
-	color: #777777;
+	color: #FFFFFF;
 	text-align: left;
 	font-size: 9pt;
 }
-QToolButton[navButton="true"]:hover { background: #F5F5F5; color: #111111; }
-QToolButton[navButton="true"][active="true"] { background: #E5E5E5; color: #111111; font-weight: 600; }
+QToolButton[navButton="true"]:hover { background: #111111; color: #FFFFFF; }
+QToolButton[navButton="true"][active="true"] { background: #111111; color: #FFFFFF; font-weight: 600; }
 QToolButton#collapseButton, QPushButton#quietButton, QPushButton#secondaryButton {
 	background: #FFFFFF;
 	border: 1px solid #E5E5E5;
@@ -58,6 +62,9 @@ QLabel#emptyDescription { color: #777777; }
 QLabel#apiStatus[online="true"] { color: #319568; }
 QLabel#apiStatus[online="false"] { color: #C83D3D; }
 QLabel#apiStatus[online="pending"] { color: #3478C9; }
+QFrame#topbar QLabel#apiStatus[online="true"] { color: #A8E8C8; }
+QFrame#topbar QLabel#apiStatus[online="false"] { color: #FFD1D1; }
+QFrame#topbar QLabel#apiStatus[online="pending"] { color: #F5E49B; }
 QLabel#loginError { color: #C83D3D; font-size: 9pt; }
 QTableWidget { background: #FFFFFF; border: none; gridline-color: #E5E5E5; selection-background-color: #E5E5E5; selection-color: #111111; }
 QHeaderView::section { background: #F5F5F5; color: #777777; border: none; border-bottom: 1px solid #E5E5E5; padding: 10px 8px; font-size: 8pt; font-weight: 600; }
@@ -79,3 +86,5 @@ QPushButton:hover { border-color: #7D1838; }
 QPushButton:disabled { color: #999999; background: #F1F1F1; border-color: #E5E5E5; }
 QProgressBar#dashboardBar { border: none; background: #F1E8EB; border-radius: 3px; }
 QProgressBar#dashboardBar::chunk { background: #8B1E3F; border-radius: 3px; }
+
+QLabel#demoLabel { color: #7D1838; background: #F7EAF0; border-radius: 5px; padding: 5px 8px; font-weight: 600; }

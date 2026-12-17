@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer
@@ -132,7 +133,7 @@ class Sidebar(QFrame):
 		button.setProperty("pageId", page_id)
 		button.setProperty("active", False)
 		button.setText(spec.title)
-		button.setIcon(icon_for(page_id))
+		button.setIcon(icon_for(page_id, light=True))
 		button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
 		button.setIconSize(icon_size())
 		button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -147,7 +148,7 @@ class Sidebar(QFrame):
 		for key, button in self._nav_buttons.items():
 			active = key == page_id
 			button.setChecked(active)
-			button.setIcon(icon_for(key, active=active))
+			button.setIcon(icon_for(key, active=active, light=True))
 			button.setProperty("active", active)
 			button.style().unpolish(button)
 			button.style().polish(button)
@@ -234,6 +235,10 @@ class MainWindow(QMainWindow):
 		self.api_status.setObjectName("apiStatus")
 		self.api_status.setProperty("online", "pending")
 		topbar_layout.addWidget(self.api_status)
+		if os.getenv("SIGPCU_DEMO_MODE") == "1":
+			demo_label = QLabel("Données de démonstration")
+			demo_label.setObjectName("demoLabel")
+			topbar_layout.addWidget(demo_label)
 		notifications_button = QPushButton("Notifications")
 		notifications_button.setObjectName("quietButton")
 		notifications_button.setIcon(icon_for("notifications"))
@@ -547,6 +552,10 @@ class MainWindow(QMainWindow):
 	def _show_users(self, success: bool, payload: object) -> None:
 		page = self.pages["utilisateurs"]
 		if not success:
+			self._user_records.clear()
+			page.records_table.setRowCount(0)
+			page.content_stack.setCurrentIndex(1)
+			page.result_summary.setText("Données indisponibles")
 			page.empty_description.setText("Impossible de charger les comptes.")
 			return
 		items = payload["items"]
@@ -608,6 +617,9 @@ class MainWindow(QMainWindow):
 	def _show_security_events(self, success: bool, payload: object) -> None:
 		page = self.pages["audit"]
 		if not success:
+			page.records_table.setRowCount(0)
+			page.content_stack.setCurrentIndex(1)
+			page.result_summary.setText("Données indisponibles")
 			page.empty_description.setText("Impossible de charger le journal de sécurité.")
 			return
 		items = payload["items"]
@@ -758,7 +770,11 @@ class MainWindow(QMainWindow):
 	def _show_catalogue(self, name: str, success: bool, payload: object) -> None:
 		page = self.pages[name]
 		if not success:
-			page.empty_description.setText("Impossible de charger le catalogue.")
+			self._catalogue_records.pop(name, None)
+			page.records_table.setRowCount(0)
+			page.content_stack.setCurrentIndex(1)
+			page.result_summary.setText("Données indisponibles")
+			page.empty_description.setText("Impossible de charger le catalogue. Vérifiez la connexion au serveur.")
 			return
 		self._catalogue_records[name] = {item["id"]: item for item in payload}
 		table = page.records_table

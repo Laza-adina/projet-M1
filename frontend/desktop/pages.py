@@ -76,6 +76,10 @@ class DashboardPage(QWidget):
 		root = QVBoxLayout(self)
 		root.setContentsMargins(0, 0, 0, 0)
 		root.setSpacing(18)
+		guide = QLabel("Pour consulter une carrière, ouvrez Personnel puis sélectionnez une personne. Les indicateurs ci-dessous proviennent des dossiers enregistrés.")
+		guide.setObjectName("pageDescription")
+		guide.setWordWrap(True)
+		root.addWidget(guide)
 
 		metrics_grid = QGridLayout()
 		metrics_grid.setHorizontalSpacing(12)
@@ -198,8 +202,14 @@ class WorkspacePage(QWidget):
 		title_stack.addWidget(eyebrow)
 		title_stack.addWidget(title)
 		title_stack.addWidget(description)
-		if spec.page_id == "personnel":
-			guide = QLabel("Sélectionnez une personne dans la liste pour consulter ou modifier son dossier.")
+		guides = {
+			"personnel": "Sélectionnez une personne dans la liste pour consulter ou modifier son dossier.",
+			"titres": "Sélectionnez un titre pour consulter ou modifier ses exigences. Pour l’attribuer, passez par le dossier du personnel.",
+			"postes": "Sélectionnez un poste pour le modifier ou définir les titres requis. Les affectations se gèrent depuis le dossier du personnel.",
+			"diplomes": "Cette liste présente le catalogue. Pour gérer les diplômes obtenus et leurs pièces, ouvrez un dossier du personnel.",
+		}
+		if spec.page_id in guides:
+			guide = QLabel(guides[spec.page_id])
 			guide.setObjectName("mutedText")
 			guide.setWordWrap(True)
 			title_stack.addWidget(guide)

@@ -72,11 +72,24 @@ class MainWindowTests(unittest.TestCase):
 		self.assertFalse(self.window.position_requirements_button.isEnabled())
 
 	def test_dashboard_displays_server_values(self) -> None:
-		data = {"personnel_total": 2, "personnel_affecte": 1, "postes_occupes": 1, "places_vacantes": 0, "titres_attribues": 0, "diplomes_a_verifier": 1}
+		data = {"personnel_total": 2, "personnel_affecte": 1, "postes_occupes": 1, "places_vacantes": 0, "titres_attribues": 0, "diplomes_a_verifier": 1,
+			"graphiques": {"postes": [{"label": "Directeur", "value": 1}]},
+			"activites_recentes": [{"date": "2026-01-01", "personnel": "Rabe Ana", "type": "creation", "auteur": "admin"}]}
 		self.window._show_dashboard(True, data)
-		self.assertEqual([item.text() for item in self.window.pages["dashboard"].metric_values], ["2", "1", "1", "0", "0", "1"])
+		page = self.window.pages["dashboard"]
+		self.assertEqual([item.text() for item in page.metric_values], ["2", "1", "1", "0", "0", "1"])
+		self.assertEqual(page.chart_layouts["postes"].itemAt(0).widget().text(), "Directeur : 1")
+		self.assertIn("Rabe Ana", page.activity_text.text())
 		self.window._show_dashboard(False, {})
 		self.assertEqual(self.window.pages["dashboard"].metric_values[0].text(), "—")
+
+	def test_personnel_displays_titles_from_api(self) -> None:
+		self.sign_in()
+		item = {"id": 1, "matricule": "M1", "nom": "Rabe", "prenoms": "Ana", "sexe": "F", "date_naissance": "1990-01-01", "poste_actuel": "Directeur", "titres_detenus": ["Professeur"], "date_recrutement": "2020-01-01", "statut": "Actif"}
+		self.window._show_personnel(True, {"items": [item], "total": 1, "offset": 0})
+		table = self.window.pages["personnel"].records_table
+		self.assertEqual(table.item(0, 5).text(), "Professeur")
+		self.assertEqual(table.columnCount(), 8)
 
 	def test_sidebar_icons_are_present(self) -> None:
 		for page_id in PAGE_SPECS:
