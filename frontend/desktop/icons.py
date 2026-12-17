@@ -1,3 +1,4 @@
+# icons.py
 """Consistent monochrome line icons drawn with Qt's native painter APIs."""
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ _ICON_KEYS = {
 }
 
 
-def icon_for(name: str, *, active: bool = False) -> QIcon:
+def icon_for(name: str, *, active: bool = False, light: bool = False) -> QIcon:
 	if name not in _ICON_KEYS:
 		raise ValueError(f"Icône inconnue : {name}")
 

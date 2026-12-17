@@ -1,0 +1,38 @@
+# perspectives.py
+from datetime import date
+
+from fastapi import APIRouter, Depends
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.api.personnel import active_personnel
+from app.database import get_db
+from app.models import Affectation, AttributionTitre, Diplome, DiplomeObtenu, Poste, Titre, User
+from app.security import current_user
+
+router = APIRouter(prefix="/personnel", tags=["Perspectives de carrière"])
+
+
+@router.get("/{personnel_id}/perspectives")
+def career_perspectives(personnel_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    person = active_personnel(db, personnel_id)
+    today = date.today()
+    position = db.execute(select(Affectation, Poste).join(Poste, Poste.id == Affectation.poste_id)
+                          .where(Affectation.personnel_id == person.id, Affectation.date_fin.is_(None), Affectation.date_debut <= today)).first()
+    titles = db.execute(select(AttributionTitre, Titre).join(Titre, Titre.id == AttributionTitre.titre_id)
+                        .where(AttributionTitre.personnel_id == person.id, AttributionTitre.date_attribution <= today)
+                        .order_by(AttributionTitre.date_attribution, AttributionTitre.id)).all()
+    degrees = db.execute(select(DiplomeObtenu, Diplome).join(Diplome, Diplome.id == DiplomeObtenu.diplome_id)
+                         .where(DiplomeObtenu.personnel_id == person.id, DiplomeObtenu.statut == "verifie",
+                                DiplomeObtenu.date_obtention <= today, DiplomeObtenu.date_verification <= today)
+                         .order_by(DiplomeObtenu.date_obtention, DiplomeObtenu.id)).all()
+    return {
+        "date_situation": today.isoformat(),
+        "personnel": {"id": person.id, "matricule": person.matricule, "nom": person.nom, "prenoms": person.prenoms},
+        "poste_actuel": {"intitule": position.Poste.intitule, "departement": position.Poste.departement,
+                          "date_debut": position.Affectation.date_debut.isoformat()} if position else None,
+        "titres_detenus": [{"libelle": title.libelle, "date_attribution": award.date_attribution.isoformat()} for award, title in titles],
+        "diplomes_verifies": [{"intitule": degree.intitule, "date_obtention": record.date_obtention.isoformat()} for record, degree in degrees],
+        "estimation": {"disponible": False, "probabilite": None, "trajectoires": [],
+                        "motif": "La méthode de prévision et les données historiques n’ont pas encore été validées."},
+    }

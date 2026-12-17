@@ -1,5 +1,5 @@
 // service-worker.js
-const CACHE_NAME = 'carrieres-shell-v1';
+const CACHE_NAME = 'carrieres-shell-v4';
 const APP_SHELL = ['/', '/styles.css', '/app.js', '/manifest.webmanifest', '/icon.svg'];
 
 self.addEventListener('install', (event) => {

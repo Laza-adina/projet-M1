@@ -1,3 +1,4 @@
+# test_ui.py
 from __future__ import annotations
 
 import os
@@ -19,29 +20,24 @@ class MainWindowTests(unittest.TestCase):
 		self.window = MainWindow(check_api=False)
 
 	def sign_in(self) -> None:
-		self.window.login_page.login_button.click()
+		self.window._login_finished(True, {"username": "test", "role": "administrateur"})
 		self.assertIs(self.window.root_stack.currentWidget(), self.window.workspace)
 
 	def tearDown(self) -> None:
 		self.window.close()
 		self.window.deleteLater()
 
-	def test_login_uses_default_credentials_without_demo_labels(self) -> None:
+	def test_login_requires_backend_account(self) -> None:
 		self.assertIs(self.window.root_stack.currentWidget(), self.window.login_page)
-		self.assertEqual(self.window.login_page.username_input.text(), "admin")
-		self.assertEqual(self.window.login_page.password_input.text(), "admin")
-		visible_texts = [label.text() for label in self.window.login_page.findChildren(QLabel)]
-		self.assertNotIn("SIGPCU", visible_texts)
-		self.assertFalse(any("démonstration" in text.lower() for text in visible_texts))
+		self.assertEqual(self.window.login_page.username_input.text(), "")
+		self.assertEqual(self.window.login_page.password_input.text(), "")
+		self.window._login_finished(False, {"detail": "Identifiant ou mot de passe incorrect."})
+		self.assertIs(self.window.root_stack.currentWidget(), self.window.login_page)
+		self.assertEqual(self.window.login_page.error_label.text(), "Identifiant ou mot de passe incorrect.")
 
 	def test_login_and_sign_out_work(self) -> None:
-		self.window.authenticate("admin", "wrong")
-		self.assertEqual(self.window.login_page.error_label.text(), "Identifiant ou mot de passe incorrect.")
-		self.assertIs(self.window.root_stack.currentWidget(), self.window.login_page)
-
-		self.window.login_page.login_button.click()
-		self.assertIs(self.window.root_stack.currentWidget(), self.window.workspace)
-		self.assertEqual(self.window.sidebar.account_title.text(), "admin")
+		self.sign_in()
+		self.assertEqual(self.window.sidebar.account_title.text(), "test")
 		self.window.sidebar.logout_button.click()
 		self.assertIs(self.window.root_stack.currentWidget(), self.window.login_page)
 
@@ -65,6 +61,35 @@ class MainWindowTests(unittest.TestCase):
 			self.assertIsNotNone(table, page_id)
 			self.assertEqual(table.rowCount(), 0, page_id)
 			self.assertIn("API", page.empty_description.text())
+
+	def test_position_requirements_button_is_admin_only(self) -> None:
+		self.sign_in()
+		self.window._show_catalogue("postes", True, [{"id": 1, "code": "DIR", "intitule": "Directeur", "departement": "Sciences", "niveau": "", "capacite": 1}])
+		self.window.pages["postes"].records_table.selectRow(0)
+		self.assertTrue(self.window.position_requirements_button.isEnabled())
+		self.window._personnel_role = "gestionnaire_rh"
+		self.window._update_catalogue_button("postes")
+		self.assertFalse(self.window.position_requirements_button.isEnabled())
+
+	def test_dashboard_displays_server_values(self) -> None:
+		data = {"personnel_total": 2, "personnel_affecte": 1, "postes_occupes": 1, "places_vacantes": 0, "titres_attribues": 0, "diplomes_a_verifier": 1,
+			"graphiques": {"postes": [{"label": "Directeur", "value": 1}]},
+			"activites_recentes": [{"date": "2026-01-01", "personnel": "Rabe Ana", "type": "creation", "auteur": "admin"}]}
+		self.window._show_dashboard(True, data)
+		page = self.window.pages["dashboard"]
+		self.assertEqual([item.text() for item in page.metric_values], ["2", "1", "1", "0", "0", "1"])
+		self.assertEqual(page.chart_layouts["postes"].itemAt(0).widget().text(), "Directeur : 1")
+		self.assertIn("Rabe Ana", page.activity_text.text())
+		self.window._show_dashboard(False, {})
+		self.assertEqual(self.window.pages["dashboard"].metric_values[0].text(), "—")
+
+	def test_personnel_displays_titles_from_api(self) -> None:
+		self.sign_in()
+		item = {"id": 1, "matricule": "M1", "nom": "Rabe", "prenoms": "Ana", "sexe": "F", "date_naissance": "1990-01-01", "poste_actuel": "Directeur", "titres_detenus": ["Professeur"], "date_recrutement": "2020-01-01", "statut": "Actif"}
+		self.window._show_personnel(True, {"items": [item], "total": 1, "offset": 0})
+		table = self.window.pages["personnel"].records_table
+		self.assertEqual(table.item(0, 5).text(), "Professeur")
+		self.assertEqual(table.columnCount(), 8)
 
 	def test_sidebar_icons_are_present(self) -> None:
 		for page_id in PAGE_SPECS:
