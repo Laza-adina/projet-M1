@@ -1,10 +1,27 @@
 # test_prediction.py
 import unittest
+from datetime import date
 
-from app.services.prediction import estimate_transition
+from app.services.prediction import estimate_transition, estimer_parcours
 
 
 class PredictionTests(unittest.TestCase):
+    def test_career_estimate_excludes_person_and_incomplete_followup(self):
+        paths = {1: [(date(2024, 1, 1), 10)],
+                 2: [(date(2016, 1, 1), 10), (date(2019, 1, 1), 20)],
+                 3: [(date(2016, 1, 1), 10)],
+                 4: [(date(2024, 1, 1), 10), (date(2025, 1, 1), 20)]}
+        result = estimer_parcours(paths, 1, 10, date(2026, 1, 1), minimum=2)
+        self.assertEqual(result["observations"], 2)
+        self.assertEqual(result["trajectoires"], [{"titre_id": 20, "effectif": 1, "frequence": 0.5}])
+        self.assertEqual(result["sans_transition"], 1)
+        self.assertFalse(estimer_parcours(paths, 1, 10, date(2026, 1, 1), minimum=3)["disponible"])
+
+    def test_ambiguous_same_day_transitions_are_excluded(self):
+        paths = {2: [(date(2015, 1, 1), 10), (date(2016, 1, 1), 20), (date(2016, 1, 1), 30)]}
+        result = estimer_parcours(paths, 1, 10, date(2026, 1, 1), minimum=1)
+        self.assertEqual(result["observations"], 0)
+
     def test_frequency_uses_observed_followed_paths(self):
         estimate = estimate_transition(observations=20, transitions=5, minimum_observations=10)
         self.assertEqual(estimate.probability, 0.25)
