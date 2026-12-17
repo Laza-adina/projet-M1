@@ -21,7 +21,7 @@ def icon_for(name: str, *, active: bool = False) -> QIcon:
 	pixmap.fill(QColor(0, 0, 0, 0))
 	painter = QPainter(pixmap)
 	painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-	pen = QPen(QColor("#111111" if active else "#777777"), 1.7)
+	pen = QPen(QColor("#777777"), 1.7)
 	pen.setCapStyle(Qt.PenCapStyle.RoundCap)
 	pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
 	painter.setPen(pen)

@@ -3,33 +3,34 @@ QWidget {
 	font-family: "Segoe UI", Arial, sans-serif;
 	font-size: 10pt;
 }
-QMainWindow, #workspace, #pageScroll, #pageCanvas { background: #F5F5F5; }
-QFrame#sidebar { background: #FFFFFF; border-right: 1px solid #E5E5E5; }
-QFrame#topbar { background: #FFFFFF; border-bottom: 1px solid #E5E5E5; }
-QWidget#loginPage { background: #F5F5F5; }
-QFrame#loginCard { background: #FFFFFF; border: 1px solid #E5E5E5; border-radius: 10px; }
+QMainWindow, #workspace, #pageScroll, #pageCanvas { background: #FFFFFF; }
+QFrame#sidebar { background: #6E1523; border-right: 1px solid #E5E5E5; }
+QFrame#topbar { background: #6E1523; border-bottom: 1px solid #E5E5E5; }
+QWidget#loginPage { background: #6E1523; }
+QFrame#loginCard { background: #6E1523; border: 1px solid #E5E5E5; border-radius: 10px; }
 QLabel#brandMark { background: #111111; color: #FFFFFF; border-radius: 8px; font-size: 17pt; font-weight: 700; }
 QLabel#brandName { font-size: 13pt; font-weight: 700; letter-spacing: 1px; }
 QLabel#brandSubtitle, QLabel#mutedText, QLabel#breadcrumb { color: #777777; }
-QLabel#sectionCaption { color: #777777; font-size: 8pt; font-weight: 600; letter-spacing: 1px; padding: 10px 8px 4px; }
+QLabel#sectionCaption { color: #FFFFFF; font-size: 8pt; font-weight: 600; letter-spacing: 1px; padding: 10px 8px 4px; }
 QToolButton[navButton="true"] {
 	min-height: 38px;
 	padding: 0 10px;
 	border: none;
 	border-radius: 6px;
-	color: #777777;
+	color: #FFFFFF;
 	text-align: left;
 	font-size: 9pt;
 }
-QToolButton[navButton="true"]:hover { background: #F5F5F5; color: #111111; }
-QToolButton[navButton="true"][active="true"] { background: #E5E5E5; color: #111111; font-weight: 600; }
+QToolButton[navButton="true"]:hover { background: #111111; color: #F5F5F5; }
+QToolButton[navButton="true"][active="true"] { background: #111111; color: #F5F5F5; font-weight: 600; }
 QToolButton#collapseButton, QPushButton#quietButton, QPushButton#secondaryButton {
-	background: #FFFFFF;
-	border: 1px solid #E5E5E5;
+	background: #111111;
+	color: #FFFFFF;
+	border: 0px solid #E5E5E5;
 	border-radius: 6px;
 	padding: 7px 11px;
 }
-QToolButton#collapseButton:hover, QPushButton#quietButton:hover, QPushButton#secondaryButton:hover { border-color: #777777; }
+QToolButton#collapseButton:hover, QPushButton#quietButton:hover, QPushButton#secondaryButton:hover { border-color: #111111; }
 QPushButton#primaryButton {
 	background: #111111;
 	border: 1px solid #111111;
@@ -38,10 +39,10 @@ QPushButton#primaryButton {
 	font-weight: 600;
 	padding: 8px 13px;
 }
-QPushButton#primaryButton:disabled { background: #E5E5E5; border-color: #E5E5E5; color: #777777; }
+QPushButton#primaryButton:disabled { background: #6E1523; border-color: #E5E5E5; color: #FFFFFF; }
 QLineEdit, QComboBox {
 	background: #FFFFFF;
-	border: 1px solid #E5E5E5;
+	border: 1px solid #FFFFFF;
 	border-radius: 6px;
 	min-height: 22px;
 	padding: 7px 10px;
@@ -51,13 +52,13 @@ QLineEdit:focus, QComboBox:focus { border-color: #777777; }
 QFrame#surface, QFrame#statCard, QFrame#emptyState { background: #FFFFFF; border: 1px solid #E5E5E5; border-radius: 8px; }
 QLabel#pageTitle { font-size: 21pt; font-weight: 650; }
 QLabel#pageDescription { color: #777777; font-size: 9pt; }
-QLabel#eyebrow { color: #777777; font-size: 8pt; font-weight: 600; letter-spacing: 1px; }
+QLabel#eyebrow { color: #FFFFFF; font-size: 8pt; font-weight: 600; letter-spacing: 1px; }
 QLabel#statValue { font-size: 22pt; font-weight: 650; }
 QLabel#emptyTitle { font-size: 12pt; font-weight: 600; }
 QLabel#emptyDescription { color: #777777; }
 QLabel#apiStatus[online="true"] { color: #319568; }
 QLabel#apiStatus[online="false"] { color: #C83D3D; }
-QLabel#apiStatus[online="pending"] { color: #3478C9; }
+QLabel#apiStatus[online="pending"] { color: #c9c634; }
 QLabel#loginError { color: #C83D3D; font-size: 9pt; }
 QTableWidget { background: #FFFFFF; border: none; gridline-color: #E5E5E5; selection-background-color: #E5E5E5; selection-color: #111111; }
 QHeaderView::section { background: #F5F5F5; color: #777777; border: none; border-bottom: 1px solid #E5E5E5; padding: 10px 8px; font-size: 8pt; font-weight: 600; }
