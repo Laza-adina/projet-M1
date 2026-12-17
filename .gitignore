@@ -15,3 +15,4 @@ frontend/desktop/*.spec
 *.db
 backend/storage/
 backend/demo-data/
+backend/prediction-demo/

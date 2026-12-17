@@ -11,8 +11,8 @@ from sqlalchemy.orm import Session
 
 from app.api.personnel import active_personnel
 from app.database import get_db
-from app.models import AttributionTitre, CareerEvent, Diplome, DiplomeObtenu, ExigenceDiplome, Titre, User, VersionExigences
-from app.security import current_user, personnel_editor, title_editor
+from app.models import AttributionTitre, CareerEvent, Diplome, DiplomeObtenu, ExigenceDiplome, PieceJustificative, Titre, User, VersionExigences
+from app.security import administrator, current_user, personnel_editor, title_editor
 
 router = APIRouter(tags=["Diplômes et attributions"])
 
@@ -21,7 +21,7 @@ class DiplomeObtenuInput(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
     diplome_id: int = Field(gt=0)
     date_obtention: date
-    etablissement: str = Field(min_length=1, max_length=150)
+    etablissement: str = Field(default="", max_length=150)
     pays: str = Field(default="", max_length=100)
     mention: str = Field(default="", max_length=100)
 
@@ -100,12 +100,14 @@ def list_degrees(personnel_id: int, user: User = Depends(current_user), db: Sess
 
 
 @router.post("/diplomes-obtenus/{record_id}/verification")
-def verify_degree(record_id: int, payload: VerificationInput, user: User = Depends(personnel_editor), db: Session = Depends(get_db)):
+def verify_degree(record_id: int, payload: VerificationInput, user: User = Depends(administrator), db: Session = Depends(get_db)):
     record = db.scalar(select(DiplomeObtenu).where(DiplomeObtenu.id == record_id).with_for_update())
     if not record:
         raise HTTPException(status_code=404, detail="Diplôme obtenu introuvable.")
     if record.statut != "declare":
         raise HTTPException(status_code=409, detail="Ce diplôme a déjà été traité.")
+    if payload.statut == "verifie" and not db.scalar(select(PieceJustificative.id).where(PieceJustificative.diplome_obtenu_id == record.id, PieceJustificative.active.is_(True))):
+        raise HTTPException(status_code=422, detail="Une pièce justificative est nécessaire pour valider le diplôme.")
     if payload.statut == "rejete" and not payload.motif.strip():
         raise HTTPException(status_code=422, detail="Le motif de rejet est obligatoire.")
     record.statut = payload.statut

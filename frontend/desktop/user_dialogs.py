@@ -40,7 +40,8 @@ class UserDialog(ApiDialog):
         self.active.setEnabled(user is not None)
         self.password = password_field()
         self.confirm = password_field()
-        form.addRow("Identifiant", self.username)
+        form.addRow("Identifiant", QLabel(user.get("identifiant", f"USER-{user['id']:03d}") if user else "Attribué automatiquement"))
+        form.addRow("Nom de connexion", self.username)
         form.addRow("Rôle", self.role)
         if user:
             form.addRow("Statut", self.active)

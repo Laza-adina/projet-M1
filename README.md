@@ -95,9 +95,33 @@ La modification des exigences est enregistrée dans le journal de sécurité. El
 
 ### Perspectives de carrière
 
-Dans Qt, sélectionner une personne dans « Personnel » puis ouvrir « Perspectives ». L'écran présente la situation enregistrée : poste actuel, titres détenus et diplômes vérifiés. La prévision est indiquée comme indisponible tant que le type d'évolution, l'horizon, la méthode et les données historiques n'ont pas été définis et validés. La base de calcul statistique ne produit pas de probabilité à partir d'un nombre insuffisant de parcours ; elle n'est pas encore reliée à une source de parcours comparables.
+Dans Qt, sélectionner une personne dans « Personnel » puis ouvrir « Perspectives ». Le système prend son titre le plus récemment attribué, puis recherche les autres personnes ayant obtenu ce même titre. Il ne conserve que les parcours pour lesquels cinq années se sont écoulées après cette attribution. Il compte le premier titre différent obtenu dans ces cinq années, puis divise chaque effectif par le nombre total de parcours comparables. La personne étudiée est exclue du calcul et les attributions simultanées ambiguës sont écartées. Au moins cinq parcours complets sont nécessaires ; sinon, l’estimation est indisponible. Le résultat présente également les parcours sans changement observé.
 
-La méthode envisagée et les points à valider figurent dans `docs/conception-perspectives.md`.
+Ces fréquences historiques ne sont ni une garantie individuelle ni une vérification des conditions d’un poste. Elles dépendent de la qualité et de l’exhaustivité des dates et des attributions ; l’horizon de cinq ans et le seuil de cinq parcours sont des paramètres de démonstration à valider avec l’établissement.
+
+Pour essayer la méthode avec neuf parcours entièrement fictifs, sans toucher aux bases existantes :
+
+```powershell
+python backend/create_prediction_demo.py
+$env:DATABASE_URL = "sqlite:///D:/PROJETS/projet M1/backend/prediction-demo/prediction.db"
+python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 18090
+```
+
+Dans un autre terminal, définir `$env:SIGPCU_API_URL = "http://127.0.0.1:18090/api"` puis lancer `python frontend/desktop/main.py`. Connecter `demo_admin` avec le mot de passe de démonstration `DemoProjet2026!`, sélectionner `TEST-009` et ouvrir « Perspectives ». Les neuf parcours sont publiés en données textuelles fictives dans `backend/demo/prediction_parcours.json` ; la base SQLite générée reste locale. Le script refuse d’écraser une base de démonstration existante. Les résultats fictifs ne constituent pas des statistiques universitaires réelles.
+
+### Diplômes et conditions des postes
+
+Dans le dossier d’une personne, ouvrir « Diplômes obtenus », sélectionner le diplôme du catalogue, saisir sa date d’obtention et choisir sa pièce justificative. Après l’ajout, un administrateur consulte la pièce, coche la validation et l’enregistre. Le serveur refuse la validation sans pièce active et réserve cette opération à l’administrateur. Si le dépôt échoue après la création du diplôme, sélectionner la ligne créée et déposer sa pièce à nouveau.
+
+Dans le catalogue des postes, un administrateur peut ouvrir « Conditions du poste sélectionné » et cocher les diplômes et titres obligatoires. Pour une nouvelle affectation, le serveur vérifie tous les diplômes cochés, leur validation et les éventuels titres requis. Les conditions sont cumulatives et les affectations déjà enregistrées sont conservées. La nouvelle table des diplômes requis est créée au démarrage du serveur ; redémarrer le backend et le client Qt après la mise à jour.
+
+Les nouveaux dossiers du personnel, diplômes et postes reçoivent automatiquement un identifiant `PE-001`, `DI-001` ou `PO-001` lorsque leur code n’est pas fourni. Les anciennes intégrations peuvent toujours fournir un code explicite. Les utilisateurs disposent d’un identifiant `USER-001` distinct de leur nom de connexion, qui reste inchangé. Le serveur crée la table des compteurs au démarrage ; cette génération utilise SQLite ou PostgreSQL.
+
+### Classement du catalogue
+
+Pour le catalogue de travail, les catégories de parcours suivantes sont enregistrées dans les titres : assistant d’enseignement, doctorant, enseignant vacataire, chercheur, enseignant-chercheur, maître de conférences et professeur. Les responsabilités de responsable de formation, chef de département et directeur d’école ou d’institut sont enregistrées dans les postes. Ce classement est un choix de projet à valider avec l’établissement.
+
+Le nombre de places d’un poste indique combien de personnes peuvent occuper simultanément cette fonction dans le département concerné. Cette valeur est configurable. Les données enregistrées dans la base locale ne sont pas publiées avec le code du dépôt.
 
 
 ### Données de démonstration
@@ -135,4 +159,4 @@ $env:SIGPCU_API_URL = "http://127.0.0.1:18086/api"
 .\.venv\Scripts\python.exe frontend/desktop/main.py
 ```
 
-Les fonctions qui ne sont pas encore développées et la prévision statistique ne deviennent pas opérationnelles par l'ajout de ces données fictives.
+Les fonctions qui ne sont pas encore développées ne deviennent pas opérationnelles par l'ajout de ces données fictives. Pour essayer les perspectives statistiques, utiliser le jeu de parcours distinct décrit ci-dessus.

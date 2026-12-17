@@ -3,17 +3,22 @@
 from __future__ import annotations
 
 import os
+import json
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QDate, Qt, QTimer
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
 	QApplication,
 	QDialog,
 	QDialogButtonBox,
+	QComboBox,
+	QDateEdit,
 	QFormLayout,
 	QMessageBox,
 	QTableWidgetItem,
+	QTableWidget,
+	QHeaderView,
 	QPlainTextEdit,
 	QFrame,
 	QHBoxLayout,
@@ -23,6 +28,7 @@ from PySide6.QtWidgets import (
 	QPushButton,
 	QScrollArea,
 	QSizePolicy,
+	QSpinBox,
 	QStackedWidget,
 	QToolButton,
 	QVBoxLayout,
@@ -368,6 +374,7 @@ class MainWindow(QMainWindow):
 		personnel_page.filter.setToolTip("Le filtre par statut n’est pas encore disponible.")
 		personnel_page.search_input.textChanged.connect(lambda _: self._search_timer.start())
 		personnel_page.records_table.itemSelectionChanged.connect(self._update_personnel_buttons)
+		personnel_page.records_table.cellClicked.connect(self._show_personnel_details)
 		controls = QHBoxLayout()
 		self.edit_personnel_button = QPushButton("Modifier")
 		self.archive_personnel_button = QPushButton("Archiver")
@@ -397,7 +404,7 @@ class MainWindow(QMainWindow):
 		self.requirements_button.setEnabled(False)
 		self.requirements_button.clicked.connect(self._open_requirements)
 		self.pages["titres"].layout().insertWidget(3, self.requirements_button)
-		self.position_requirements_button = QPushButton("Titres requis pour le poste sélectionné")
+		self.position_requirements_button = QPushButton("Conditions du poste sélectionné")
 		self.position_requirements_button.setEnabled(False)
 		self.position_requirements_button.clicked.connect(self._open_position_requirements)
 		self.pages["postes"].layout().insertWidget(3, self.position_requirements_button)
@@ -503,18 +510,51 @@ class MainWindow(QMainWindow):
 		dialog.setWindowTitle("Modifier le personnel" if record else "Ajouter un membre du personnel")
 		layout = QFormLayout(dialog)
 		fields = {}
-		for key, label in (("matricule", "Matricule"), ("nom", "Nom"), ("prenoms", "Prénoms"), ("sexe", "Sexe"), ("date_naissance", "Date de naissance (AAAA-MM-JJ)"), ("lieu_naissance", "Lieu de naissance"), ("contact", "Contact"), ("adresse", "Adresse"), ("date_recrutement", "Date de recrutement (AAAA-MM-JJ)"), ("statut", "Statut")):
-			field = QLineEdit()
-			if record:
-				field.setText(str(record.get(key, "")))
+		for key, label in (("matricule", "Matricule"), ("nom", "Nom"), ("prenoms", "Prénoms"), ("sexe", "Sexe"), ("date_naissance", "Date de naissance"), ("lieu_naissance", "Lieu de naissance"), ("contact", "Contact"), ("adresse", "Adresse"), ("date_recrutement", "Date de recrutement"), ("statut", "Statut")):
+			value = str(record.get(key, "")) if record else ""
+			if key in ("date_naissance", "date_recrutement"):
+				field = QDateEdit()
+				field.setCalendarPopup(True)
+				field.setDisplayFormat("dd/MM/yyyy")
+				field.setMinimumDate(QDate(1800, 1, 1))
+				field.setSpecialValueText("Sélectionner une date")
+				parsed = QDate.fromString(value, "yyyy-MM-dd")
+				field.setDate(parsed if parsed.isValid() else field.minimumDate())
+			elif key in ("sexe", "statut"):
+				field = QComboBox()
+				field.addItem("Sélectionner", "")
+				options = (("Féminin", "F"), ("Masculin", "M")) if key == "sexe" else (("Actif", "Actif"), ("Inactif", "Inactif"), ("En congé", "En congé"))
+				for option_label, option_value in options:
+					field.addItem(option_label, option_value)
+				index = field.findData(value)
+				if value and index < 0:
+					field.addItem(value, value)
+					index = field.count() - 1
+				field.setCurrentIndex(max(index, 0))
+			else:
+				field = QLineEdit(value)
+				if key == "matricule":
+					field.setReadOnly(True)
+					field.setPlaceholderText("Généré automatiquement à l’enregistrement")
+			field.setObjectName(f"personnel_{key}")
 			fields[key] = field
 			layout.addRow(label, field)
 		buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
-		buttons.accepted.connect(dialog.accept)
+		def validate_form():
+			if any(fields[key].date() == fields[key].minimumDate() for key in ("date_naissance", "date_recrutement")):
+				QMessageBox.warning(dialog, "Dates obligatoires", "Sélectionnez les dates de naissance et de recrutement.")
+				return
+			if not fields["sexe"].currentData() or not fields["statut"].currentData():
+				QMessageBox.warning(dialog, "Champs obligatoires", "Sélectionnez le sexe et le statut.")
+				return
+			dialog.accept()
+		buttons.accepted.connect(validate_form)
 		buttons.rejected.connect(dialog.reject)
 		layout.addRow(buttons)
 		if dialog.exec() == QDialog.DialogCode.Accepted:
-			data = {key: field.text().strip() for key, field in fields.items()}
+			data = {key: (field.date().toString("yyyy-MM-dd") if isinstance(field, QDateEdit) else field.currentData() if isinstance(field, QComboBox) else field.text().strip()) for key, field in fields.items()}
+			if not data["matricule"]:
+				data.pop("matricule")
 			if record:
 				self.api_client.update_personnel(record["id"], data)
 			else:
@@ -565,7 +605,7 @@ class MainWindow(QMainWindow):
 		table.setSortingEnabled(False)
 		table.setRowCount(len(items))
 		for row, item in enumerate(items):
-			for col, value in enumerate((item["username"], item["role"], "Actif" if item["active"] else "Désactivé")):
+			for col, value in enumerate((item.get("identifiant", f"USER-{item['id']:03d}"), item["username"], item["role"], "Actif" if item["active"] else "Désactivé")):
 				cell = QTableWidgetItem(value)
 				cell.setData(Qt.ItemDataRole.UserRole, item["id"])
 				table.setItem(row, col, cell)
@@ -680,7 +720,7 @@ class MainWindow(QMainWindow):
 	def _open_degrees(self) -> None:
 		record = self._selected_personnel()
 		if record:
-			dialog = DegreeDialog(self.api_client, record, self._personnel_role in ("administrateur", "gestionnaire_rh"), self)
+			dialog = DegreeDialog(self.api_client, record, self._personnel_role in ("administrateur", "gestionnaire_rh"), self, is_admin=self._personnel_role == "administrateur")
 			dialog.open()
 			dialog.start()
 
@@ -713,6 +753,33 @@ class MainWindow(QMainWindow):
 		table = self.pages["personnel"].records_table
 		selected = table.selectedItems()
 		return self._personnel_records.get(selected[0].data(Qt.ItemDataRole.UserRole)) if selected else None
+
+	def _show_personnel_details(self, row: int, column: int) -> None:
+		item = self.pages["personnel"].records_table.item(row, column)
+		record = self._personnel_records.get(item.data(Qt.ItemDataRole.UserRole)) if item else None
+		if not record:
+			return
+		dialog = QDialog(self)
+		dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+		dialog.setWindowTitle("Fiche du personnel")
+		dialog.resize(550, 440)
+		layout = QFormLayout(dialog)
+		fields = (("matricule", "Matricule"), ("nom", "Nom"), ("prenoms", "Prénoms"), ("sexe", "Sexe"), ("date_naissance", "Date de naissance"), ("lieu_naissance", "Lieu de naissance"), ("contact", "Contact"), ("adresse", "Adresse"), ("date_recrutement", "Date de recrutement"), ("statut", "Statut"), ("poste_actuel", "Poste actuel"))
+		for key, label in fields:
+			value = record.get(key) or "—"
+			if key.startswith("date_") and value != "—":
+				parsed = QDate.fromString(str(value), "yyyy-MM-dd")
+				value = parsed.toString("dd/MM/yyyy") if parsed.isValid() else value
+			text = QLabel(str(value))
+			text.setWordWrap(True)
+			text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+			layout.addRow(label, text)
+		titles = ", ".join(record.get("titres_detenus", [])) or "—"
+		layout.addRow("Titres", QLabel(titles))
+		buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+		buttons.rejected.connect(dialog.close)
+		layout.addRow(buttons)
+		dialog.open()
 
 	def _update_personnel_buttons(self) -> None:
 		selected = self._selected_personnel() is not None
@@ -747,12 +814,32 @@ class MainWindow(QMainWindow):
 			return
 		dialog = QDialog(self)
 		dialog.setWindowTitle("Historique de carrière")
-		dialog.resize(650, 400)
+		dialog.resize(1000, 500)
 		layout = QVBoxLayout(dialog)
-		view = QPlainTextEdit()
-		view.setReadOnly(True)
-		view.setPlainText("\n\n".join(f"{event['recorded_at']} — {event['event_type']} (auteur : {event['actor_id']})\nAvant : {event['previous_value'] or '—'}\nAprès : {event['new_value'] or '—'}" for event in payload) or "Aucun événement.")
-		layout.addWidget(view)
+		layout.addWidget(QLabel("Événements enregistrés pour ce dossier" if payload else "Aucun événement enregistré."))
+		table = QTableWidget(len(payload), 5)
+		table.setHorizontalHeaderLabels(["Date", "Événement", "Auteur", "Avant", "Après"])
+		table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+		table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+		table.setAlternatingRowColors(True)
+		table.verticalHeader().setVisible(False)
+		table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+		table.horizontalHeader().setStretchLastSection(True)
+		def format_value(value):
+			if not value:
+				return "—"
+			try:
+				value = json.loads(value) if isinstance(value, str) else value
+			except (ValueError, TypeError):
+				return str(value)
+			if isinstance(value, dict):
+				return " · ".join(f"{key.replace('_', ' ').capitalize()} : {item}" for key, item in value.items() if item is not None and not key.endswith("_id")) or "—"
+			return str(value)
+		for row, event in enumerate(payload):
+			values = (str(event.get("effective_date") or event.get("recorded_at", ""))[:10], event["event_type"].replace("_", " ").capitalize(), str(event.get("actor_id") or "—"), format_value(event.get("previous_value")), format_value(event.get("new_value")))
+			for column, value in enumerate(values):
+				table.setItem(row, column, QTableWidgetItem(value))
+		layout.addWidget(table)
 		dialog.exec()
 
 	def _refresh_personnel(self) -> None:
@@ -819,7 +906,7 @@ class MainWindow(QMainWindow):
 	def _catalogue_form(self, name: str, record=None) -> None:
 		definitions = {
 			"titres": (("code", "Code"), ("libelle", "Libellé"), ("description", "Description"), ("rang", "Rang")),
-			"postes": (("code", "Code"), ("intitule", "Intitulé"), ("description", "Description"), ("departement", "Département"), ("niveau", "Niveau"), ("capacite", "Capacité")),
+			"postes": (("code", "Code"), ("intitule", "Fonction"), ("description", "Description"), ("departement", "Département"), ("niveau", "Niveau"), ("capacite", "Nombre de places")),
 			"diplomes": (("code", "Code"), ("intitule", "Intitulé"), ("niveau", "Niveau"), ("domaine", "Domaine")),
 		}
 		dialog = QDialog(self)
@@ -827,7 +914,25 @@ class MainWindow(QMainWindow):
 		layout = QFormLayout(dialog)
 		fields = {}
 		for key, label in definitions[name]:
-			field = QLineEdit(str(record.get(key, "")) if record else ("1" if key == "capacite" else "0" if key == "rang" else ""))
+			value = record.get(key, "") if record else ""
+			if key in ("rang", "capacite"):
+				field = QSpinBox()
+				field.setRange(1 if key == "capacite" else 0, 1000000)
+				field.setValue(int(value) if str(value).isdigit() else (1 if key == "capacite" else 0))
+				if key == "capacite":
+					field.setToolTip("Nombre maximal de personnes pouvant occuper simultanément cette fonction dans ce département.")
+			elif name == "diplomes" and key == "niveau":
+				field = QComboBox()
+				field.setEditable(True)
+				field.addItems(("", "Baccalauréat", "Licence", "Master", "Doctorat"))
+				field.setCurrentText(str(value))
+				field.setToolTip("Choisissez un niveau ou saisissez un autre niveau.")
+			else:
+				field = QLineEdit(str(value))
+				if key == "code" and name in ("diplomes", "postes"):
+					field.setReadOnly(True)
+					field.setPlaceholderText("Généré automatiquement à l’enregistrement")
+			field.setObjectName(f"catalogue_{key}")
 			fields[key] = field
 			layout.addRow(label, field)
 		buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
@@ -835,14 +940,9 @@ class MainWindow(QMainWindow):
 		buttons.rejected.connect(dialog.reject)
 		layout.addRow(buttons)
 		if dialog.exec() == QDialog.DialogCode.Accepted:
-			data = {key: field.text().strip() for key, field in fields.items()}
-			for key in ("rang", "capacite"):
-				if key in data:
-					try:
-						data[key] = int(data[key])
-					except ValueError:
-						QMessageBox.warning(self, "Validation", f"Le champ {key} doit être un nombre entier.")
-						return
+			data = {key: (field.value() if isinstance(field, QSpinBox) else field.currentText().strip() if isinstance(field, QComboBox) else field.text().strip()) for key, field in fields.items()}
+			if name in ("diplomes", "postes") and not data["code"]:
+				data.pop("code")
 			self.api_client.save_catalogue(name, data, record["id"] if record else None)
 
 	def _catalogue_saved(self, name: str, success: bool, payload: object) -> None:

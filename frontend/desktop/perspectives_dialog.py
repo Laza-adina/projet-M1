@@ -33,6 +33,12 @@ def perspectives_html(data):
     result.append("<h3>Perspectives futures</h3>")
     if not estimate.get("disponible"):
         result.append(f"<p><b>Estimation indisponible.</b> {value(estimate.get('motif'))}</p>")
+    else:
+        result.append(f"<p>À partir du titre {value(estimate.get('titre_actuel'))}, sur {estimate['observations']} parcours comparables suivis pendant {estimate['horizon_ans']} ans :</p>")
+        for trajectory in estimate.get("trajectoires", []):
+            result.append(f"<p><b>{value(trajectory['titre'])}</b> : {trajectory['effectif']} sur {estimate['observations']} ({trajectory['frequence'] * 100:.1f} %)</p>")
+        result.append(f"<p>Aucun changement de titre observé pendant cette période : {estimate['sans_transition']} sur {estimate['observations']}.</p>")
+        result.append("<p>Ces fréquences décrivent les parcours enregistrés. Elles ne garantissent pas une évolution individuelle et ne vérifient pas l’éligibilité.</p>")
     return "".join(result)
 
 

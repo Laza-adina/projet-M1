@@ -1,0 +1,14 @@
+{
+  "description": "Parcours entièrement fictifs pour vérifier les perspectives ; aucune valeur ne représente une statistique réelle.",
+  "parcours": [
+    {"matricule": "TEST-001", "nom": "Exemple", "prenoms": "Personnel 01", "debut": "2014-01-10", "suivant": "2017-02-10"},
+    {"matricule": "TEST-002", "nom": "Exemple", "prenoms": "Personnel 02", "debut": "2014-03-12", "suivant": "2018-03-10"},
+    {"matricule": "TEST-003", "nom": "Exemple", "prenoms": "Personnel 03", "debut": "2015-04-15", "suivant": "2019-07-10"},
+    {"matricule": "TEST-004", "nom": "Exemple", "prenoms": "Personnel 04", "debut": "2015-07-20", "suivant": "2019-08-20"},
+    {"matricule": "TEST-005", "nom": "Exemple", "prenoms": "Personnel 05", "debut": "2016-02-10", "suivant": "2020-04-10"},
+    {"matricule": "TEST-006", "nom": "Exemple", "prenoms": "Personnel 06", "debut": "2016-06-12", "suivant": null},
+    {"matricule": "TEST-007", "nom": "Exemple", "prenoms": "Personnel 07", "debut": "2017-02-14", "suivant": null},
+    {"matricule": "TEST-008", "nom": "Exemple", "prenoms": "Personnel 08", "debut": "2017-05-14", "suivant": null},
+    {"matricule": "TEST-009", "nom": "Exemple", "prenoms": "Personnel à observer", "debut": "2024-01-10", "suivant": null}
+  ]
+}

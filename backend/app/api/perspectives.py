@@ -7,8 +7,9 @@ from sqlalchemy.orm import Session
 
 from app.api.personnel import active_personnel
 from app.database import get_db
-from app.models import Affectation, AttributionTitre, Diplome, DiplomeObtenu, Poste, Titre, User
+from app.models import Affectation, AttributionTitre, Diplome, DiplomeObtenu, Personnel, Poste, Titre, User
 from app.security import current_user
+from app.services.prediction import estimer_parcours
 
 router = APIRouter(prefix="/personnel", tags=["Perspectives de carrière"])
 
@@ -26,6 +27,24 @@ def career_perspectives(personnel_id: int, user: User = Depends(current_user), d
                          .where(DiplomeObtenu.personnel_id == person.id, DiplomeObtenu.statut == "verifie",
                                 DiplomeObtenu.date_obtention <= today, DiplomeObtenu.date_verification <= today)
                          .order_by(DiplomeObtenu.date_obtention, DiplomeObtenu.id)).all()
+    estimation = {"disponible": False, "probabilite": None, "trajectoires": [], "motif": "Aucun titre actuel enregistré."}
+    if titles:
+        derniere_date = titles[-1].AttributionTitre.date_attribution
+        if sum(1 for award, _ in titles if award.date_attribution == derniere_date) > 1:
+            estimation["motif"] = "Plusieurs titres ont été attribués à la même date : le titre actuel ne peut pas être déterminé."
+        else:
+            rows = db.execute(select(AttributionTitre.personnel_id, AttributionTitre.date_attribution, Titre.id, Titre.libelle)
+                              .join(Titre, Titre.id == AttributionTitre.titre_id)
+                              .join(Personnel, Personnel.id == AttributionTitre.personnel_id)
+                              .where(Personnel.archived.is_(False), AttributionTitre.date_attribution <= today)).all()
+            parcours, libelles = {}, {}
+            for personnel_id, date_attribution, titre_id, libelle in rows:
+                parcours.setdefault(personnel_id, []).append((date_attribution, titre_id))
+                libelles[titre_id] = libelle
+            estimation = estimer_parcours(parcours, person.id, titles[-1].Titre.id, today)
+            for trajectoire in estimation["trajectoires"]:
+                trajectoire["titre"] = libelles[trajectoire["titre_id"]]
+            estimation["titre_actuel"] = titles[-1].Titre.libelle
     return {
         "date_situation": today.isoformat(),
         "personnel": {"id": person.id, "matricule": person.matricule, "nom": person.nom, "prenoms": person.prenoms},
@@ -33,6 +52,5 @@ def career_perspectives(personnel_id: int, user: User = Depends(current_user), d
                           "date_debut": position.Affectation.date_debut.isoformat()} if position else None,
         "titres_detenus": [{"libelle": title.libelle, "date_attribution": award.date_attribution.isoformat()} for award, title in titles],
         "diplomes_verifies": [{"intitule": degree.intitule, "date_obtention": record.date_obtention.isoformat()} for record, degree in degrees],
-        "estimation": {"disponible": False, "probabilite": None, "trajectoires": [],
-                        "motif": "La méthode de prévision et les données historiques n’ont pas encore été validées."},
+        "estimation": estimation,
     }

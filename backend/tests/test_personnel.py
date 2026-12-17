@@ -39,6 +39,47 @@ class PersonnelTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         return {"Authorization": "Bearer " + response.json()["access_token"]}
 
+    def test_automatic_identifiers(self):
+        editor = self.login("gestion")
+        admin = self.login("admin_test")
+        person = {"nom": "Rabe", "prenoms": "Ana", "sexe": "F", "date_naissance": "1990-01-02", "lieu_naissance": "Tana", "date_recrutement": "2020-01-02", "statut": "Actif"}
+        first = self.client.post("/api/personnel", json=person, headers=editor)
+        second = self.client.post("/api/personnel", json=person, headers=editor)
+        self.assertEqual(first.status_code, 201, first.text)
+        self.assertEqual(second.status_code, 201, second.text)
+        self.assertEqual(first.json()["matricule"], "PE-001")
+        self.assertEqual(second.json()["matricule"], "PE-002")
+        for path, body, prefix in (("diplomes", {"intitule": "Master", "niveau": "Master"}, "DI"), ("postes", {"intitule": "Enseignant", "departement": "Sciences"}, "PO")):
+            response = self.client.post("/api/" + path, json=body, headers=editor)
+            self.assertEqual(response.status_code, 201, response.text)
+            self.assertEqual(response.json()["code"], prefix + "-001")
+            updated = self.client.put(f"/api/{path}/{response.json()['id']}", json=body, headers=editor)
+            self.assertEqual(updated.json()["code"], prefix + "-001")
+        users = self.client.get("/api/users", headers=admin).json()["items"]
+        self.assertTrue(all(item["identifiant"] == f"USER-{item['id']:03d}" for item in users))
+
+    def test_position_requires_validated_degree(self):
+        from datetime import date
+        admin = self.login("admin_test")
+        editor = self.login("gestion")
+        person = self.client.post("/api/personnel", json={"matricule": "M-DIP-POSTE", "nom": "Rabe", "prenoms": "Lina", "sexe": "F", "date_naissance": "1990-01-02", "lieu_naissance": "Tana", "date_recrutement": "2020-01-02", "statut": "actif"}, headers=editor).json()["id"]
+        degree = self.client.post("/api/diplomes", json={"code": "D-POSTE", "intitule": "Master", "niveau": "Master"}, headers=editor).json()["id"]
+        position = self.client.post("/api/postes", json={"code": "P-DIP", "intitule": "Enseignant", "departement": "Sciences", "capacite": 1}, headers=editor).json()["id"]
+        url = f"/api/postes/{position}/exigences"
+        self.assertEqual(self.client.put(url, json={"diplome_ids": [degree]}, headers=editor).status_code, 403)
+        self.assertEqual(self.client.put(url, json={"diplome_ids": [degree]}, headers=admin).status_code, 200)
+        assignment_url = f"/api/personnel/{person}/affectations"
+        assignment = {"poste_id": position, "date_effet": date.today().isoformat()}
+        response = self.client.post(assignment_url, json=assignment, headers=editor)
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(response.json()["detail"]["diplomes_manquants"][0]["id"], degree)
+        earned = self.client.post(f"/api/personnel/{person}/diplomes", json={"diplome_id": degree, "date_obtention": "2020-01-02"}, headers=editor).json()["id"]
+        self.assertEqual(self.client.post(assignment_url, json=assignment, headers=editor).status_code, 422)
+        self.assertEqual(self.client.post(f"/api/diplomes-obtenus/{earned}/justificatif", files={"fichier": ("master.pdf", b"%PDF-1.4\npreuve\n%%EOF", "application/pdf")}, headers=editor).status_code, 201)
+        self.assertEqual(self.client.post(assignment_url, json=assignment, headers=editor).status_code, 422)
+        self.assertEqual(self.client.post(f"/api/diplomes-obtenus/{earned}/verification", json={"statut": "verifie"}, headers=admin).status_code, 200)
+        self.assertEqual(self.client.post(assignment_url, json=assignment, headers=editor).status_code, 201)
+
     def test_access_and_personnel_lifecycle(self):
         client = self.client
         self.assertEqual(client.get("/api/personnel").status_code, 401)
@@ -81,6 +122,7 @@ class PersonnelTests(unittest.TestCase):
         from datetime import date
         editor = self.login("gestion")
         reader = self.login("lecture")
+        admin = self.login("admin_test")
         today = date.today().isoformat()
         person = self.client.post("/api/personnel", json={"matricule":"M-ELIG", "nom":"Rabe", "prenoms":"Mina", "sexe":"F", "date_naissance":"1990-01-02", "lieu_naissance":"Tana", "date_recrutement":"2020-01-02", "statut":"actif"}, headers=editor).json()["id"]
         degree = self.client.post("/api/diplomes", json={"code":"D-ELIG", "intitule":"Doctorat", "niveau":"Doctorat"}, headers=editor).json()["id"]
@@ -98,7 +140,11 @@ class PersonnelTests(unittest.TestCase):
         self.assertEqual(rejected.json()["detail"]["diplomes_manquants"][0]["id"], degree)
         degree_id = diploma.json()["id"]
         self.assertEqual(self.client.post(f"/api/diplomes-obtenus/{degree_id}/verification", json={"statut":"verifie"}, headers=reader).status_code, 403)
-        self.assertEqual(self.client.post(f"/api/diplomes-obtenus/{degree_id}/verification", json={"statut":"verifie"}, headers=editor).status_code, 200)
+        self.assertEqual(self.client.post(f"/api/diplomes-obtenus/{degree_id}/verification", json={"statut":"verifie"}, headers=editor).status_code, 403)
+        self.assertEqual(self.client.post(f"/api/diplomes-obtenus/{degree_id}/verification", json={"statut":"verifie"}, headers=admin).status_code, 422)
+        uploaded = self.client.post(f"/api/diplomes-obtenus/{degree_id}/justificatif", files={"fichier": ("preuve.pdf", b"%PDF-1.4\npreuve\n%%EOF", "application/pdf")}, headers=editor)
+        self.assertEqual(uploaded.status_code, 201, uploaded.text)
+        self.assertEqual(self.client.post(f"/api/diplomes-obtenus/{degree_id}/verification", json={"statut":"verifie"}, headers=admin).status_code, 200)
         result = self.client.post("/api/attributions", json=base, headers=editor)
         self.assertEqual(result.status_code, 201, result.text)
         self.assertEqual(result.json()["version_exigences"], 1)
@@ -247,6 +293,7 @@ class PersonnelTests(unittest.TestCase):
     def test_degree_attachment_validation_and_reverification(self):
         from app.api.justificatifs import MAX_BYTES
         editor = self.login("gestion")
+        admin = self.login("admin_test")
         reader = self.login("lecture")
         person = self.client.post("/api/personnel", json={"matricule":"M-DOC", "nom":"Rabe", "prenoms":"Ana", "sexe":"F", "date_naissance":"1990-01-02", "lieu_naissance":"Tana", "date_recrutement":"2020-01-02", "statut":"actif"}, headers=editor).json()["id"]
         degree = self.client.post("/api/diplomes", json={"code":"D-DOC", "intitule":"Doctorat", "niveau":"Doctorat"}, headers=editor).json()["id"]
@@ -270,7 +317,7 @@ class PersonnelTests(unittest.TestCase):
             self.assertEqual(self.client.post(url, files={"fichier":("preuve.pdf", data, "application/pdf")}, headers=editor).status_code, 500)
         self.assertEqual(self.client.get(url + "/telechargement", headers=editor).content, data)
         self.assertEqual(self.client.get(url + "/telechargement", headers=reader).status_code, 403)
-        self.assertEqual(self.client.post(f"/api/diplomes-obtenus/{earned}/verification", json={"statut":"verifie"}, headers=editor).status_code, 200)
+        self.assertEqual(self.client.post(f"/api/diplomes-obtenus/{earned}/verification", json={"statut":"verifie"}, headers=admin).status_code, 200)
         from datetime import date
         today = date.today().isoformat()
         title = self.client.post("/api/titres", json={"code":"T-DOC", "libelle":"Professeur"}, headers=editor).json()["id"]

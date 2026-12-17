@@ -9,7 +9,7 @@ class LoginRequest(BaseModel):
 
 
 class PersonnelInput(BaseModel):
-    matricule: str = Field(min_length=1, max_length=60)
+    matricule: str | None = Field(default=None, min_length=1, max_length=60)
     nom: str = Field(min_length=1, max_length=100)
     prenoms: str = Field(min_length=1, max_length=150)
     sexe: str = Field(min_length=1, max_length=30)
@@ -23,6 +23,8 @@ class PersonnelInput(BaseModel):
     @field_validator("matricule", "nom", "prenoms", "sexe", "lieu_naissance", "statut")
     @classmethod
     def clean_required(cls, value: str) -> str:
+        if value is None:
+            return value
         value = value.strip()
         if not value:
             raise ValueError("Ce champ est obligatoire.")
@@ -31,6 +33,7 @@ class PersonnelInput(BaseModel):
 
 class PersonnelView(PersonnelInput):
     model_config = ConfigDict(from_attributes=True)
+    matricule: str
     id: int
     archived: bool
 

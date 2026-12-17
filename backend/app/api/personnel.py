@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import Affectation, AttributionTitre, CareerEvent, Personnel, Poste, Titre, User
 from app.schemas import CareerEventView, PersonnelInput, PersonnelView
+from app.services.identifiants import prochain_identifiant
 from app.security import current_user, personnel_editor
 from app.services.career_report import build_report
 
@@ -63,7 +64,10 @@ def list_personnel(q: str = "", offset: int = Query(default=0, ge=0), limit: int
 
 @router.post("", response_model=PersonnelView, status_code=201)
 def create_personnel(payload: PersonnelInput, user: User = Depends(personnel_editor), db: Session = Depends(get_db)):
-    record = Personnel(**payload.model_dump())
+    data = payload.model_dump()
+    if not data["matricule"]:
+        data["matricule"] = prochain_identifiant(db, "PE", Personnel.matricule)
+    record = Personnel(**data)
     db.add(record)
     try:
         db.flush()
@@ -85,6 +89,8 @@ def update_personnel(personnel_id: int, payload: PersonnelInput, user: User = De
     record = active_personnel(db, personnel_id)
     before = snapshot(record)
     for key, value in payload.model_dump().items():
+        if key == "matricule" and value is None:
+            continue
         setattr(record, key, value)
     db.add(CareerEvent(personnel_id=record.id, actor_id=user.id, event_type="modification", previous_value=before, new_value=snapshot(record)))
     commit(db)

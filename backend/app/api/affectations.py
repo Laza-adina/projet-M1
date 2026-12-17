@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import Affectation, AttributionTitre, CareerEvent, Personnel, Poste, PosteTitreRequis, Titre, User
+from app.models import Affectation, AttributionTitre, CareerEvent, Diplome, DiplomeObtenu, Personnel, Poste, PosteDiplomeRequis, PosteTitreRequis, Titre, User
 from app.security import current_user, personnel_editor
 
 router = APIRouter(tags=["Affectations"])
@@ -73,6 +73,14 @@ def assigner(personnel_id: int, payload: AffectationInput, user: User = Depends(
     manquants = [{"id": titre.id, "code": titre.code, "libelle": titre.libelle} for titre in requis if titre.id not in titres_detenus]
     if manquants:
         raise HTTPException(status_code=422, detail={"message": "Titres requis non détenus.", "titres_manquants": manquants})
+    diplomes_requis = db.scalars(select(Diplome).join(PosteDiplomeRequis, PosteDiplomeRequis.diplome_id == Diplome.id)
+                                .where(PosteDiplomeRequis.poste_id == poste.id).order_by(Diplome.intitule)).all()
+    diplomes_valides = set(db.scalars(select(DiplomeObtenu.diplome_id).where(
+        DiplomeObtenu.personnel_id == personnel_id, DiplomeObtenu.statut == "verifie",
+        DiplomeObtenu.date_obtention <= payload.date_effet, DiplomeObtenu.date_verification <= payload.date_effet).with_for_update()).all())
+    diplomes_manquants = [{"id": diplome.id, "code": diplome.code, "intitule": diplome.intitule} for diplome in diplomes_requis if diplome.id not in diplomes_valides]
+    if diplomes_manquants:
+        raise HTTPException(status_code=422, detail={"message": "Diplômes requis non validés.", "diplomes_manquants": diplomes_manquants})
     active = db.scalar(select(Affectation).where(Affectation.personnel_id == personnel_id, Affectation.date_fin.is_(None)).with_for_update())
     if active and active.poste_id == poste.id:
         raise HTTPException(status_code=409, detail="Cette personne occupe déjà ce poste.")
