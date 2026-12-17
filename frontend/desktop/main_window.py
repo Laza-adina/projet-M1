@@ -544,6 +544,9 @@ class MainWindow(QMainWindow):
 			if any(fields[key].date() == fields[key].minimumDate() for key in ("date_naissance", "date_recrutement")):
 				QMessageBox.warning(dialog, "Dates obligatoires", "Sélectionnez les dates de naissance et de recrutement.")
 				return
+			if fields["date_recrutement"].date() <= fields["date_naissance"].date():
+				QMessageBox.warning(dialog, "Dates incohérentes", "La date de recrutement doit être postérieure à la date de naissance.")
+				return
 			if not fields["sexe"].currentData() or not fields["statut"].currentData():
 				QMessageBox.warning(dialog, "Champs obligatoires", "Sélectionnez le sexe et le statut.")
 				return

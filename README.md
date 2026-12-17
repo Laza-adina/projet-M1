@@ -138,9 +138,13 @@ Le script crée `backend/demo-data/` une seule fois et refuse de modifier ce dos
 | Matricule | Situation à essayer |
 | --- | --- |
 | DEMO-001 | Professeure avec quatre diplômes vérifiés, affectée au poste de directrice. |
-| DEMO-002 | Doctorant avec les diplômes requis vérifiés, affecté à un poste de doctorant. |
-| DEMO-003 | Master en attente de vérification ; attribution du titre de doctorant refusée ; poste d’assistant. |
+| DEMO-002 | Doctorant avec les diplômes requis vérifiés, sans affectation à un poste. |
+| DEMO-003 | Master en attente de vérification ; attribution du titre de doctorant refusée ; sans poste. |
 | DEMO-004 | Master rejeté avec motif ; aucun poste actif. |
+
+La démo crée sept titres de carrière : assistant d’enseignement, doctorant, enseignant vacataire, chercheur, enseignant-chercheur, maître de conférences et professeur des universités. Elle crée trois postes : responsable de formation, chef de département et directeur d’école ou d’institut. Les exigences de diplôme pour les nouveaux titres restent à configurer avant leur attribution. Les postes de responsable et chef de département n'ont pas d'exigence configurée. La règle fictive existante exige le titre de professeur pour le poste de directeur. Les rangs et capacités sont des valeurs de démonstration à adapter à l’établissement.
+
+Ces changements concernent les nouvelles bases de démonstration générées. Une base déjà créée n'est pas modifiée automatiquement.
 
 Le script crée quatre comptes : `demo_admin`, `demo_rh`, `demo_titres` et `demo_lecture`, avec le mot de passe de démonstration `DemoProjet2026!`. Ces comptes et données sont destinés exclusivement aux essais locaux. Ils ne constituent pas une source de données historiques pour la prévision.
 

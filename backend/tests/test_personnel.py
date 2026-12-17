@@ -58,6 +58,18 @@ class PersonnelTests(unittest.TestCase):
         users = self.client.get("/api/users", headers=admin).json()["items"]
         self.assertTrue(all(item["identifiant"] == f"USER-{item['id']:03d}" for item in users))
 
+    def test_personnel_dates_on_creation_and_update(self):
+        editor = self.login("gestion")
+        person = {"matricule": "M-DATES", "nom": "Rabe", "prenoms": "Ana", "sexe": "F", "date_naissance": "1990-01-02", "lieu_naissance": "Tana", "date_recrutement": "2020-01-02", "statut": "Actif"}
+        for recruitment in ("1989-01-01", "1990-01-02"):
+            response = self.client.post("/api/personnel", json={**person, "date_recrutement": recruitment}, headers=editor)
+            self.assertEqual(response.status_code, 422)
+        created = self.client.post("/api/personnel", json=person, headers=editor)
+        self.assertEqual(created.status_code, 201, created.text)
+        response = self.client.put(f"/api/personnel/{created.json()['id']}", json={**person, "date_naissance": "2030-01-01"}, headers=editor)
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(self.client.get(f"/api/personnel/{created.json()['id']}", headers=editor).json()["date_naissance"], "1990-01-02")
+
     def test_position_requires_validated_degree(self):
         from datetime import date
         admin = self.login("admin_test")
