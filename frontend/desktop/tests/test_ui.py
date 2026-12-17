@@ -6,7 +6,8 @@ import unittest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtWidgets import QApplication, QLabel, QStackedWidget, QTableWidget, QToolButton
+from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import QApplication, QComboBox, QDateEdit, QDialog, QLabel, QSpinBox, QStackedWidget, QTableWidget, QToolButton
 
 from main_window import MainWindow, PAGE_SPECS
 
@@ -34,6 +35,43 @@ class MainWindowTests(unittest.TestCase):
 		self.window._login_finished(False, {"detail": "Identifiant ou mot de passe incorrect."})
 		self.assertIs(self.window.root_stack.currentWidget(), self.window.login_page)
 		self.assertEqual(self.window.login_page.error_label.text(), "Identifiant ou mot de passe incorrect.")
+
+	def test_personnel_form_uses_selection_fields(self) -> None:
+		def inspect_dialog():
+			dialog = QApplication.activeModalWidget()
+			self.assertIsInstance(dialog, QDialog)
+			birth = dialog.findChild(QDateEdit, "personnel_date_naissance")
+			self.assertTrue(birth.calendarPopup())
+			self.assertEqual(birth.date(), birth.minimumDate())
+			self.assertIsInstance(dialog.findChild(QComboBox, "personnel_statut"), QComboBox)
+			self.assertIsInstance(dialog.findChild(QComboBox, "personnel_sexe"), QComboBox)
+			dialog.reject()
+		QTimer.singleShot(0, inspect_dialog)
+		self.window._personnel_form()
+
+	def test_click_opens_personnel_details(self) -> None:
+		item = {"id": 1, "matricule": "M1", "nom": "Rabe", "prenoms": "Ana", "sexe": "F", "date_naissance": "1990-01-01", "lieu_naissance": "Tana", "contact": "", "adresse": "", "poste_actuel": None, "titres_detenus": [], "date_recrutement": "2020-01-01", "statut": "Actif"}
+		self.window._show_personnel(True, {"items": [item], "total": 1, "offset": 0})
+		self.window.pages["personnel"].records_table.cellClicked.emit(0, 0)
+		dialog = QApplication.activeModalWidget()
+		self.assertIsInstance(dialog, QDialog)
+		self.assertEqual(dialog.windowTitle(), "Fiche du personnel")
+		self.assertTrue(any(label.text() == "Rabe" for label in dialog.findChildren(QLabel)))
+		dialog.close()
+
+	def test_catalogue_uses_selection_and_numeric_fields(self) -> None:
+		def inspect_degree():
+			dialog = QApplication.activeModalWidget()
+			self.assertIsInstance(dialog.findChild(QComboBox, "catalogue_niveau"), QComboBox)
+			dialog.reject()
+		QTimer.singleShot(0, inspect_degree)
+		self.window._catalogue_form("diplomes")
+		def inspect_position():
+			dialog = QApplication.activeModalWidget()
+			self.assertIsInstance(dialog.findChild(QSpinBox, "catalogue_capacite"), QSpinBox)
+			dialog.reject()
+		QTimer.singleShot(0, inspect_position)
+		self.window._catalogue_form("postes")
 
 	def test_login_and_sign_out_work(self) -> None:
 		self.sign_in()

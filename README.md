@@ -99,6 +99,20 @@ Dans Qt, sélectionner une personne dans « Personnel » puis ouvrir « Perspect
 
 La méthode envisagée et les points à valider figurent dans `docs/conception-perspectives.md`.
 
+### Diplômes et conditions des postes
+
+Dans le dossier d’une personne, ouvrir « Diplômes obtenus », sélectionner le diplôme du catalogue, saisir sa date d’obtention et choisir sa pièce justificative. Après l’ajout, un administrateur consulte la pièce, coche la validation et l’enregistre. Le serveur refuse la validation sans pièce active et réserve cette opération à l’administrateur. Si le dépôt échoue après la création du diplôme, sélectionner la ligne créée et déposer sa pièce à nouveau.
+
+Dans le catalogue des postes, un administrateur peut ouvrir « Conditions du poste sélectionné » et cocher les diplômes et titres obligatoires. Pour une nouvelle affectation, le serveur vérifie tous les diplômes cochés, leur validation et les éventuels titres requis. Les conditions sont cumulatives et les affectations déjà enregistrées sont conservées. La nouvelle table des diplômes requis est créée au démarrage du serveur ; redémarrer le backend et le client Qt après la mise à jour.
+
+Les nouveaux dossiers du personnel, diplômes et postes reçoivent automatiquement un identifiant `PE-001`, `DI-001` ou `PO-001` lorsque leur code n’est pas fourni. Les anciennes intégrations peuvent toujours fournir un code explicite. Les utilisateurs disposent d’un identifiant `USER-001` distinct de leur nom de connexion, qui reste inchangé. Le serveur crée la table des compteurs au démarrage ; cette génération utilise SQLite ou PostgreSQL.
+
+### Classement du catalogue
+
+Pour le catalogue de travail, les catégories de parcours suivantes sont enregistrées dans les titres : assistant d’enseignement, doctorant, enseignant vacataire, chercheur, enseignant-chercheur, maître de conférences et professeur. Les responsabilités de responsable de formation, chef de département et directeur d’école ou d’institut sont enregistrées dans les postes. Ce classement est un choix de projet à valider avec l’établissement.
+
+Le nombre de places d’un poste indique combien de personnes peuvent occuper simultanément cette fonction dans le département concerné. Cette valeur est configurable. Les données enregistrées dans la base locale ne sont pas publiées avec le code du dépôt.
+
 
 ### Données de démonstration
 

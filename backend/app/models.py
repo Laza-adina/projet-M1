@@ -11,6 +11,12 @@ def utc_now():
     return datetime.now(timezone.utc)
 
 
+class CompteurIdentifiant(Base):
+    __tablename__ = "compteurs_identifiants"
+    prefixe: Mapped[str] = mapped_column(String(20), primary_key=True)
+    valeur: Mapped[int] = mapped_column(Integer, default=0)
+
+
 class User(Base):
     __tablename__ = "users"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -177,3 +183,11 @@ class PosteTitreRequis(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     poste_id: Mapped[int] = mapped_column(ForeignKey("postes.id"), index=True)
     titre_id: Mapped[int] = mapped_column(ForeignKey("titres.id"))
+
+
+class PosteDiplomeRequis(Base):
+    __tablename__ = "postes_diplomes_requis"
+    __table_args__ = (UniqueConstraint("poste_id", "diplome_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    poste_id: Mapped[int] = mapped_column(ForeignKey("postes.id"), index=True)
+    diplome_id: Mapped[int] = mapped_column(ForeignKey("diplomes.id"))

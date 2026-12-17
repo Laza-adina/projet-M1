@@ -8,13 +8,14 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import Affectation, Diplome, Poste, Titre, User
 from app.security import current_user, personnel_editor, title_editor
+from app.services.identifiants import prochain_identifiant
 
 router = APIRouter(tags=["Catalogues"])
 
 
 class CatalogueInput(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
-    code: str = Field(min_length=1, max_length=60)
+    code: str | None = Field(default=None, min_length=1, max_length=60)
 
 
 class TitreInput(CatalogueInput):
@@ -60,7 +61,12 @@ def register_catalogue(path, model, schema):
         return [serialize(item) for item in db.scalars(select(model).where(model.archived.is_(False)).order_by(model.code)).all()]
 
     def create_item(payload: schema, user: User = Depends(editor), db: Session = Depends(get_db)):
-        record = model(**payload.model_dump())
+        data = payload.model_dump()
+        if not data["code"]:
+            if model not in (Diplome, Poste):
+                raise HTTPException(status_code=422, detail="Le code du titre est obligatoire.")
+            data["code"] = prochain_identifiant(db, "DI" if model is Diplome else "PO", model.code)
+        record = model(**data)
         db.add(record)
         save(db)
         db.refresh(record)
@@ -78,6 +84,8 @@ def register_catalogue(path, model, schema):
             if payload.capacite < occupants:
                 raise HTTPException(status_code=409, detail="La capacité ne peut pas être inférieure au nombre d’occupants.")
         for key, value in payload.model_dump().items():
+            if key == "code" and value is None:
+                continue
             setattr(record, key, value)
         save(db)
         return serialize(record)

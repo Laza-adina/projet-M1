@@ -6,7 +6,7 @@ from shiboken6 import isValid
 from PySide6.QtCore import QDate, Qt
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDateEdit, QDialog, QFileDialog, QFormLayout, QHBoxLayout,
-    QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton,
+    QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QHeaderView,
     QTableWidget, QTableWidgetItem, QVBoxLayout, QSpinBox,
 )
 
@@ -61,15 +61,17 @@ class ApiDialog(QDialog):
 
 
 class DegreeDialog(ApiDialog):
-    def __init__(self, client, person, can_edit, parent=None):
+    def __init__(self, client, person, can_edit, parent=None, *, is_admin=False):
         super().__init__(client, parent)
         self.person = person
         self.can_edit = can_edit
+        self.is_admin = is_admin
+        self.new_attachment = None
         self.setWindowTitle(f"Diplômes — {person['nom']} {person['prenoms']}")
         self.resize(760, 500)
         layout = QVBoxLayout(self)
-        self.table = QTableWidget(0, 4)
-        self.table.setHorizontalHeaderLabels(["Diplôme", "Obtention", "Établissement", "Statut"])
+        self.table = QTableWidget(0, 3)
+        self.table.setHorizontalHeaderLabels(["Diplôme", "Obtention", "Statut"])
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.horizontalHeader().setStretchLastSection(True)
@@ -77,16 +79,22 @@ class DegreeDialog(ApiDialog):
         form = QFormLayout()
         self.degree = QComboBox()
         self.obtained = date_field()
-        self.institution = QLineEdit()
-        self.country = QLineEdit()
-        self.mention = QLineEdit()
-        for label, field in (("Diplôme", self.degree), ("Date d’obtention", self.obtained), ("Établissement", self.institution), ("Pays", self.country), ("Mention", self.mention)):
+        for label, field in (("Diplôme", self.degree), ("Date d’obtention", self.obtained)):
             form.addRow(label, field)
             field.setEnabled(False)
         layout.addLayout(form)
+        self.choose_piece_button = QPushButton("Choisir la pièce justificative")
+        self.choose_piece_button.setEnabled(can_edit)
+        self.choose_piece_button.clicked.connect(self.choose_new_piece)
+        layout.addWidget(self.choose_piece_button)
+        self.new_piece_label = QLabel("Aucune pièce sélectionnée (PDF, PNG ou JPEG).")
+        layout.addWidget(self.new_piece_label)
         buttons = QHBoxLayout()
-        self.add_button = QPushButton("Déclarer")
-        self.verify_button = QPushButton("Vérifier")
+        self.add_button = QPushButton("Ajouter le diplôme")
+        self.validated = QCheckBox("Diplôme validé par l’administrateur")
+        self.validated.setEnabled(False)
+        layout.addWidget(self.validated)
+        self.verify_button = QPushButton("Enregistrer la validation")
         self.reject_button = QPushButton("Rejeter")
         for button in (self.add_button, self.verify_button, self.reject_button):
             button.setEnabled(False)
@@ -125,7 +133,7 @@ class DegreeDialog(ApiDialog):
         self.degree.clear()
         for item in payload:
             self.degree.addItem(f"{item['code']} — {item['intitule']}", item["id"])
-        for field in (self.degree, self.obtained, self.institution, self.country, self.mention):
+        for field in (self.degree, self.obtained):
             field.setEnabled(self.can_edit)
         self.add_button.setEnabled(self.can_edit and bool(payload))
         if not payload:
@@ -141,7 +149,7 @@ class DegreeDialog(ApiDialog):
         self.records = {item["id"]: item for item in payload}
         self.table.setRowCount(len(payload))
         for row, item in enumerate(payload):
-            for column, key in enumerate(("intitule", "date_obtention", "etablissement", "statut")):
+            for column, key in enumerate(("intitule", "date_obtention", "statut")):
                 cell = QTableWidgetItem(str(item[key]))
                 cell.setData(Qt.ItemDataRole.UserRole, item["id"])
                 self.table.setItem(row, column, cell)
@@ -150,7 +158,9 @@ class DegreeDialog(ApiDialog):
     def update_buttons(self):
         selected = self.table.selectedItems()
         record = self.records.get(selected[0].data(Qt.ItemDataRole.UserRole)) if selected else None
-        allowed = bool(self.can_edit and record and record["statut"] == "declare")
+        allowed = bool(self.is_admin and record and record["statut"] == "declare")
+        self.validated.setChecked(bool(record and record["statut"] == "verifie"))
+        self.validated.setEnabled(allowed)
         self.verify_button.setEnabled(allowed)
         self.reject_button.setEnabled(allowed)
         self.load_attachment(record)
@@ -233,14 +243,42 @@ class DegreeDialog(ApiDialog):
         self.client.download_attachment(record_id, filename, finished)
 
     def add_degree(self):
-        if self.degree.currentData() is None or not self.institution.text().strip():
-            self.status.setText("Sélectionnez un diplôme et indiquez l’établissement.")
+        if self.degree.currentData() is None or not self.new_attachment:
+            self.status.setText("Sélectionnez un diplôme et sa pièce justificative.")
             return
         self.add_button.setEnabled(False)
-        payload = {"diplome_id": self.degree.currentData(), "date_obtention": iso_date(self.obtained), "etablissement": self.institution.text().strip(), "pays": self.country.text().strip(), "mention": self.mention.text().strip()}
-        self.request("POST", f"/personnel/{self.person['id']}/diplomes", payload, self.saved)
+        payload = {"diplome_id": self.degree.currentData(), "date_obtention": iso_date(self.obtained)}
+        self.request("POST", f"/personnel/{self.person['id']}/diplomes", payload, self.degree_created)
+
+    def choose_new_piece(self):
+        filename, _ = QFileDialog.getOpenFileName(self, "Choisir la pièce justificative", "", "Documents (*.pdf *.png *.jpg *.jpeg)")
+        if filename:
+            from pathlib import Path
+            self.new_attachment = filename
+            self.new_piece_label.setText(f"Pièce sélectionnée : {Path(filename).name}")
+
+    def degree_created(self, success, payload, status):
+        if not success:
+            self.saved(success, payload, status)
+            return
+        record_id = payload["id"]
+        def finished(uploaded, result, upload_status):
+            if not isValid(self) or not self.isVisible():
+                return
+            self.add_button.setEnabled(self.can_edit and self.degree.count() > 0)
+            if uploaded:
+                self.new_attachment = None
+                self.new_piece_label.setText("Aucune pièce sélectionnée (PDF, PNG ou JPEG).")
+                self.status.setText("Diplôme ajouté avec sa pièce. Il attend la validation de l’administrateur.")
+            else:
+                self.status.setText("Diplôme créé, mais la pièce n’a pas été déposée. Sélectionnez le diplôme puis utilisez « Déposer ou remplacer la pièce ». " + error_text(result))
+            self.refresh()
+        self.client.upload_attachment(record_id, self.new_attachment, finished)
 
     def verify(self, state):
+        if state == "verifie" and not self.validated.isChecked():
+            self.status.setText("Cochez la case de validation après avoir vérifié la pièce.")
+            return
         selected = self.table.selectedItems()
         if not selected:
             return
@@ -465,9 +503,16 @@ class AssignmentDialog(ApiDialog):
         self.setWindowTitle(f"Affectations — {person['nom']} {person['prenoms']}")
         self.resize(700, 400)
         layout = QVBoxLayout(self)
+        explanation = QLabel("Choisissez un poste : les diplômes validés et les titres requis seront vérifiés automatiquement.")
+        explanation.setWordWrap(True)
+        layout.addWidget(explanation)
         self.table = QTableWidget(0, 4)
         self.table.setHorizontalHeaderLabels(["Poste", "Département", "Début", "Fin"])
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self.table.setAlternatingRowColors(True)
+        self.table.verticalHeader().setVisible(False)
+        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.table.horizontalHeader().setStretchLastSection(True)
         layout.addWidget(self.table)
         form = QFormLayout()
@@ -476,7 +521,7 @@ class AssignmentDialog(ApiDialog):
         self.effective = date_field()
         self.effective.setEnabled(False)
         form.addRow("Poste", self.position)
-        form.addRow("Date d’effet", self.effective)
+        form.addRow("Date d’effet (aujourd’hui)", self.effective)
         layout.addLayout(form)
         actions = QHBoxLayout()
         self.assign_button = QPushButton("Affecter ou changer de poste")
@@ -555,16 +600,22 @@ class PositionRequirementsDialog(ApiDialog):
         super().__init__(client, parent)
         self.position = position
         self.initial_ids = set()
-        self.setWindowTitle(f"Titres requis — {position['intitule']}")
-        self.resize(550, 430)
+        self.initial_degree_ids = set()
+        self.setWindowTitle(f"Conditions du poste — {position['intitule']}")
+        self.resize(650, 620)
         layout = QVBoxLayout(self)
-        description = QLabel("Tous les titres cochés sont obligatoires pour les nouvelles affectations. Les affectations existantes sont conservées.")
+        description = QLabel("Tous les diplômes validés et titres cochés sont obligatoires pour les nouvelles affectations. Les affectations existantes sont conservées.")
         description.setWordWrap(True)
         layout.addWidget(description)
+        layout.addWidget(QLabel("Titres requis"))
         self.list = QListWidget()
         self.list.setEnabled(False)
         layout.addWidget(self.list)
-        self.save_button = QPushButton("Enregistrer les titres requis")
+        layout.addWidget(QLabel("Diplômes requis"))
+        self.degree_list = QListWidget()
+        self.degree_list.setEnabled(False)
+        layout.addWidget(self.degree_list)
+        self.save_button = QPushButton("Enregistrer les conditions")
         self.save_button.setEnabled(False)
         self.save_button.clicked.connect(self.save)
         layout.addWidget(self.save_button)
@@ -583,6 +634,18 @@ class PositionRequirementsDialog(ApiDialog):
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
             item.setCheckState(Qt.CheckState.Unchecked)
             self.list.addItem(item)
+        self.request("GET", "/diplomes", None, self.degrees_loaded)
+
+    def degrees_loaded(self, success, payload, status):
+        if not success:
+            self.show_failure(payload)
+            return
+        for degree in payload:
+            item = QListWidgetItem(f"{degree['code']} — {degree['intitule']}")
+            item.setData(Qt.ItemDataRole.UserRole, degree["id"])
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(Qt.CheckState.Unchecked)
+            self.degree_list.addItem(item)
         self.request("GET", f"/postes/{self.position['id']}/exigences", None, self.requirements_loaded)
 
     def requirements_loaded(self, success, payload, status):
@@ -590,24 +653,34 @@ class PositionRequirementsDialog(ApiDialog):
             self.show_failure(payload)
             return
         self.initial_ids = {item["id"] for item in payload["titres"]}
+        self.initial_degree_ids = {item["id"] for item in payload.get("diplomes", [])}
         displayed_ids = {self.list.item(i).data(Qt.ItemDataRole.UserRole) for i in range(self.list.count())}
         if self.initial_ids - displayed_ids:
             self.status.setText("Des titres requis ne figurent plus dans le catalogue actif. Modification impossible.")
             return
+        displayed_degrees = {self.degree_list.item(i).data(Qt.ItemDataRole.UserRole) for i in range(self.degree_list.count())}
+        if self.initial_degree_ids - displayed_degrees:
+            self.status.setText("Des diplômes requis ne figurent plus dans le catalogue actif. Modification impossible.")
+            return
         for index in range(self.list.count()):
             item = self.list.item(index)
             item.setCheckState(Qt.CheckState.Checked if item.data(Qt.ItemDataRole.UserRole) in self.initial_ids else Qt.CheckState.Unchecked)
-        self.status.setText("Sélectionnez les titres obligatoires." if self.list.count() else "Aucun titre dans le catalogue.")
+        for index in range(self.degree_list.count()):
+            item = self.degree_list.item(index)
+            item.setCheckState(Qt.CheckState.Checked if item.data(Qt.ItemDataRole.UserRole) in self.initial_degree_ids else Qt.CheckState.Unchecked)
+        self.status.setText("Sélectionnez les diplômes et titres obligatoires.")
         self.list.setEnabled(True)
+        self.degree_list.setEnabled(True)
         self.save_button.setEnabled(True)
 
     def save(self):
         ids = [self.list.item(i).data(Qt.ItemDataRole.UserRole) for i in range(self.list.count()) if self.list.item(i).checkState() == Qt.CheckState.Checked]
-        if self.initial_ids and not ids:
-            if QMessageBox.question(self, "Supprimer les contraintes", "Ce poste n’exigera plus aucun titre pour les nouvelles affectations. Confirmer ?") != QMessageBox.StandardButton.Yes:
+        degree_ids = [self.degree_list.item(i).data(Qt.ItemDataRole.UserRole) for i in range(self.degree_list.count()) if self.degree_list.item(i).checkState() == Qt.CheckState.Checked]
+        if (self.initial_ids and not ids) or (self.initial_degree_ids and not degree_ids):
+            if QMessageBox.question(self, "Modifier les conditions", "Certaines conditions ne seront plus exigées pour les nouvelles affectations. Confirmer ?") != QMessageBox.StandardButton.Yes:
                 return
         self.save_button.setEnabled(False)
-        self.request("PUT", f"/postes/{self.position['id']}/exigences", {"titre_ids": ids}, self.saved)
+        self.request("PUT", f"/postes/{self.position['id']}/exigences", {"titre_ids": ids, "diplome_ids": degree_ids}, self.saved)
 
     def saved(self, success, payload, status):
         self.save_button.setEnabled(True)
@@ -615,4 +688,5 @@ class PositionRequirementsDialog(ApiDialog):
             self.show_failure(payload)
             return
         self.initial_ids = {item["id"] for item in payload["titres"]}
+        self.initial_degree_ids = {item["id"] for item in payload.get("diplomes", [])}
         self.status.setText("Contraintes du poste enregistrées.")

@@ -49,7 +49,7 @@ def audit(db, action, actor, target, details=None):
 
 
 def view(user):
-    return {"id": user.id, "username": user.username, "role": user.role, "active": user.active}
+    return {"id": user.id, "identifiant": f"USER-{user.id:03d}", "username": user.username, "role": user.role, "active": user.active}
 
 
 def target_user(db, user_id):
@@ -158,8 +158,9 @@ def permissions(actor: User = Depends(current_user)):
     return {"roles": roles, "resources": [
         {"resource": "Personnel et affectations", "consulter": all_roles, "modifier": editors},
         {"resource": "Postes et catalogue des diplômes", "consulter": all_roles, "modifier": editors},
-        {"resource": "Titres requis pour les postes", "consulter": all_roles, "modifier": ["administrateur"]},
-        {"resource": "Diplômes obtenus et vérification", "consulter": all_roles, "modifier": editors},
+        {"resource": "Conditions des postes", "consulter": all_roles, "modifier": ["administrateur"]},
+        {"resource": "Diplômes obtenus", "consulter": all_roles, "modifier": editors},
+        {"resource": "Validation des diplômes", "consulter": all_roles, "modifier": ["administrateur"]},
         {"resource": "Pièces justificatives", "consulter": editors, "modifier": editors},
         {"resource": "Titres, exigences et attributions", "consulter": all_roles, "modifier": title_editors},
         {"resource": "Comptes utilisateurs", "consulter": ["administrateur"], "modifier": ["administrateur"]},
