@@ -8,3 +8,6 @@ __pycache__/
 
 SIGPCU/build/
 SIGPCU/cmake-build-*/
+frontend/desktop/build/
+frontend/desktop/dist/
+frontend/desktop/*.spec
