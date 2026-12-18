@@ -27,7 +27,7 @@ def build_report(rows, report_date):
         old = parse_value(event.previous_value)
         new = parse_value(event.new_value)
         event_date = event.effective_date.isoformat()
-        if event.event_type in {"creation", "modification", "archivage"} and new:
+        if event.event_type in {"creation", "modification", "archivage", "restauration"} and new:
             identity = new
         elif event.event_type in {"affectation_poste", "changement_poste"}:
             if current_position:
