@@ -15,6 +15,7 @@ from app.api.users import router as users_router
 from app.api.justificatifs import router as justificatifs_router
 from app.api.personnel import router as personnel_router
 from app.api.perspectives import router as perspectives_router
+from app.api.corbeille import router as corbeille_router
 from app.database import Base, engine
 from app import models
 
@@ -26,6 +27,7 @@ app.include_router(users_router, prefix="/api")
 app.include_router(justificatifs_router, prefix="/api")
 app.include_router(personnel_router, prefix="/api")
 app.include_router(perspectives_router, prefix="/api")
+app.include_router(corbeille_router, prefix="/api")
 app.include_router(catalogues_router, prefix="/api")
 app.include_router(attributions_router, prefix="/api")
 app.include_router(affectations_router, prefix="/api")

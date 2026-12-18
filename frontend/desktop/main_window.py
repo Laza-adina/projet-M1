@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import json
 from pathlib import Path
+from shiboken6 import isValid
 
 from PySide6.QtCore import QDate, Qt, QTimer
 from PySide6.QtGui import QKeySequence, QShortcut
@@ -345,6 +346,10 @@ class MainWindow(QMainWindow):
 		self.api_client.personnel_saved.connect(self._personnel_saved)
 		self.api_client.personnel_archived.connect(self._personnel_archived)
 		self.api_client.history_loaded.connect(self._show_history)
+		self._trash_records = {}
+		trash_page = self.pages["corbeille"]
+		trash_page.action_button.clicked.connect(self._restore_archived)
+		trash_page.records_table.itemSelectionChanged.connect(self._update_trash_button)
 		self.api_client.catalogue_loaded.connect(self._show_catalogue)
 		self.api_client.catalogue_saved.connect(self._catalogue_saved)
 		self._catalogue_records = {}
@@ -374,8 +379,8 @@ class MainWindow(QMainWindow):
 		personnel_page.filter.setToolTip("Le filtre par statut n’est pas encore disponible.")
 		personnel_page.search_input.textChanged.connect(lambda _: self._search_timer.start())
 		personnel_page.records_table.itemSelectionChanged.connect(self._update_personnel_buttons)
-		personnel_page.records_table.cellClicked.connect(self._show_personnel_details)
 		controls = QHBoxLayout()
+		self.info_personnel_button = QPushButton("Informations")
 		self.edit_personnel_button = QPushButton("Modifier")
 		self.archive_personnel_button = QPushButton("Archiver")
 		self.history_personnel_button = QPushButton("Historique")
@@ -386,7 +391,7 @@ class MainWindow(QMainWindow):
 		self.attribution_personnel_button = QPushButton("Éligibilité et attribution")
 		self.previous_personnel_button = QPushButton("Précédent")
 		self.next_personnel_button = QPushButton("Suivant")
-		for button in (self.edit_personnel_button, self.archive_personnel_button, self.history_personnel_button, self.previous_personnel_button, self.next_personnel_button):
+		for button in (self.info_personnel_button, self.edit_personnel_button, self.archive_personnel_button, self.history_personnel_button, self.previous_personnel_button, self.next_personnel_button):
 			controls.addWidget(button)
 			button.setEnabled(False)
 		personnel_page.layout().insertLayout(2, controls)
@@ -409,6 +414,7 @@ class MainWindow(QMainWindow):
 		self.position_requirements_button.clicked.connect(self._open_position_requirements)
 		self.pages["postes"].layout().insertWidget(3, self.position_requirements_button)
 		self.edit_personnel_button.clicked.connect(self._edit_personnel)
+		self.info_personnel_button.clicked.connect(self._show_personnel_details)
 		self.archive_personnel_button.clicked.connect(self._archive_personnel)
 		self.history_personnel_button.clicked.connect(self._load_history)
 		self.previous_personnel_button.clicked.connect(lambda: self._change_personnel_page(-25))
@@ -468,6 +474,8 @@ class MainWindow(QMainWindow):
 		for name in ("titres", "postes", "diplomes"):
 			self.pages[name].records_table.setRowCount(0)
 		self._catalogue_records.clear()
+		self._trash_records.clear()
+		self.pages["corbeille"].records_table.setRowCount(0)
 		self.login_page.password_input.clear()
 		self.login_page.error_label.hide()
 		self.root_stack.setCurrentWidget(self.login_page)
@@ -544,6 +552,9 @@ class MainWindow(QMainWindow):
 			if any(fields[key].date() == fields[key].minimumDate() for key in ("date_naissance", "date_recrutement")):
 				QMessageBox.warning(dialog, "Dates obligatoires", "Sélectionnez les dates de naissance et de recrutement.")
 				return
+			if fields["date_recrutement"].date() <= fields["date_naissance"].date():
+				QMessageBox.warning(dialog, "Dates incohérentes", "La date de recrutement doit être postérieure à la date de naissance.")
+				return
 			if not fields["sexe"].currentData() or not fields["statut"].currentData():
 				QMessageBox.warning(dialog, "Champs obligatoires", "Sélectionnez le sexe et le statut.")
 				return
@@ -576,6 +587,63 @@ class MainWindow(QMainWindow):
 		dialog = PermissionsDialog(self.api_client, self)
 		dialog.open()
 		dialog.start()
+
+	def _load_trash(self) -> None:
+		self.api_client.request_with_status("GET", "/corbeille", None, self._show_trash)
+
+	def _show_trash(self, success, payload, status) -> None:
+		page = self.pages["corbeille"]
+		table = page.records_table
+		table.setSortingEnabled(False)
+		table.setRowCount(0)
+		self._trash_records.clear()
+		if not success:
+			page.content_stack.setCurrentIndex(1)
+			page.empty_description.setText("Impossible de charger la corbeille. Vérifiez la connexion au serveur.")
+			page.result_summary.setText("Données indisponibles")
+			self._update_trash_button()
+			return
+		labels = {"personnel": "Personnel", "titre": "Titre", "poste": "Poste", "diplome": "Diplôme"}
+		items = payload.get("items", [])
+		table.setRowCount(len(items))
+		for row, item in enumerate(items):
+			key = (item["type"], item["id"])
+			self._trash_records[key] = item
+			values = (labels.get(item["type"], item["type"]), item["designation"], (item.get("date") or "—").replace("T", " ")[:19], item.get("auteur") or "—")
+			for column, value in enumerate(values):
+				cell = QTableWidgetItem(value)
+				cell.setData(Qt.ItemDataRole.UserRole, key)
+				table.setItem(row, column, cell)
+		table.setSortingEnabled(True)
+		page.content_stack.setCurrentWidget(table if items else page.content_stack.widget(1))
+		page.empty_description.setText("Aucun élément archivé.")
+		page.result_summary.setText(f"{len(items)} élément(s) archivé(s)")
+		self._update_trash_button()
+
+	def _selected_trash(self):
+		selected = self.pages["corbeille"].records_table.selectedItems()
+		return tuple(selected[0].data(Qt.ItemDataRole.UserRole)) if selected else None
+
+	def _update_trash_button(self) -> None:
+		key = self._selected_trash()
+		allowed = bool(key and (self._personnel_role == "administrateur" or (key[0] == "personnel" and self._personnel_role == "gestionnaire_rh")))
+		self.pages["corbeille"].action_button.setEnabled(allowed)
+
+	def _restore_archived(self) -> None:
+		key = self._selected_trash()
+		if not key:
+			return
+		item = self._trash_records.get(key)
+		if not item or QMessageBox.question(self, "Restaurer", f"Restaurer {item['designation']} ?") != QMessageBox.StandardButton.Yes:
+			return
+		self.pages["corbeille"].action_button.setEnabled(False)
+		self.api_client.request_with_status("POST", f"/corbeille/{key[0]}/{key[1]}/restaurer", None, self._trash_restored)
+
+	def _trash_restored(self, success, payload, status) -> None:
+		if not success:
+			detail = payload.get("detail", "Impossible de restaurer cet élément.") if isinstance(payload, dict) else "Impossible de restaurer cet élément."
+			QMessageBox.warning(self, "Restauration", detail if isinstance(detail, str) else "Impossible de restaurer cet élément.")
+		self._load_trash()
 
 	def _refresh_users(self) -> None:
 		self.api_client.load_users(self.pages["utilisateurs"].search_input.text().strip(), self._user_offset)
@@ -754,15 +822,14 @@ class MainWindow(QMainWindow):
 		selected = table.selectedItems()
 		return self._personnel_records.get(selected[0].data(Qt.ItemDataRole.UserRole)) if selected else None
 
-	def _show_personnel_details(self, row: int, column: int) -> None:
-		item = self.pages["personnel"].records_table.item(row, column)
-		record = self._personnel_records.get(item.data(Qt.ItemDataRole.UserRole)) if item else None
+	def _show_personnel_details(self) -> None:
+		record = self._selected_personnel()
 		if not record:
 			return
 		dialog = QDialog(self)
 		dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
 		dialog.setWindowTitle("Fiche du personnel")
-		dialog.resize(550, 440)
+		dialog.resize(650, 600)
 		layout = QFormLayout(dialog)
 		fields = (("matricule", "Matricule"), ("nom", "Nom"), ("prenoms", "Prénoms"), ("sexe", "Sexe"), ("date_naissance", "Date de naissance"), ("lieu_naissance", "Lieu de naissance"), ("contact", "Contact"), ("adresse", "Adresse"), ("date_recrutement", "Date de recrutement"), ("statut", "Statut"), ("poste_actuel", "Poste actuel"))
 		for key, label in fields:
@@ -776,14 +843,49 @@ class MainWindow(QMainWindow):
 			layout.addRow(label, text)
 		titles = ", ".join(record.get("titres_detenus", [])) or "—"
 		layout.addRow("Titres", QLabel(titles))
+		degree_status = QLabel("Chargement des diplômes…")
+		degree_status.setObjectName("personnelDegreesStatus")
+		degree_status.setWordWrap(True)
+		layout.addRow("Diplômes", degree_status)
+		degree_table = QTableWidget(0, 3)
+		degree_table.setObjectName("personnelDegreesTable")
+		degree_table.setHorizontalHeaderLabels(["Diplôme", "Obtention", "Statut"])
+		degree_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+		degree_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+		degree_table.setAlternatingRowColors(True)
+		degree_table.verticalHeader().setVisible(False)
+		degree_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+		degree_table.setMinimumHeight(130)
+		degree_table.hide()
+		layout.addRow(degree_table)
 		buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
 		buttons.rejected.connect(dialog.close)
 		layout.addRow(buttons)
 		dialog.open()
+		def degrees_loaded(success, payload, status):
+			if not isValid(dialog) or not dialog.isVisible():
+				return
+			if not success or not isinstance(payload, list):
+				degree_status.setText("Impossible de charger les diplômes. Vérifiez la connexion au serveur.")
+				return
+			if not payload:
+				degree_status.setText("Aucun diplôme enregistré.")
+				return
+			labels = {"declare": "En attente", "verifie": "Validé", "rejete": "Rejeté"}
+			degree_table.setRowCount(len(payload))
+			for row, degree in enumerate(payload):
+				date_value = QDate.fromString(degree.get("date_obtention") or "", "yyyy-MM-dd")
+				values = (degree.get("intitule") or "—", date_value.toString("dd/MM/yyyy") if date_value.isValid() else "—", labels.get(degree.get("statut"), degree.get("statut") or "—"))
+				for column, value in enumerate(values):
+					degree_table.setItem(row, column, QTableWidgetItem(str(value)))
+			degree_status.setText(f"{len(payload)} diplôme(s) enregistré(s)")
+			degree_table.show()
+		self.api_client.request_with_status("GET", f"/personnel/{record['id']}/diplomes", None, degrees_loaded)
 
 	def _update_personnel_buttons(self) -> None:
 		selected = self._selected_personnel() is not None
 		can_edit = self._personnel_role in ("administrateur", "gestionnaire_rh")
+		self.info_personnel_button.setEnabled(selected)
 		self.edit_personnel_button.setEnabled(selected and can_edit)
 		self.archive_personnel_button.setEnabled(selected and can_edit)
 		self.history_personnel_button.setEnabled(selected)
@@ -971,6 +1073,8 @@ class MainWindow(QMainWindow):
 			self._refresh_users()
 		elif page_id == "audit" and self.api_client._token:
 			self.api_client.load_security_events(self._security_offset)
+		elif page_id == "corbeille" and self.api_client._token:
+			self._load_trash()
 		elif page_id in ("titres", "postes", "diplomes") and self.api_client._token:
 			self.api_client.load_catalogue(page_id)
 

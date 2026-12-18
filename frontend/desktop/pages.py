@@ -45,7 +45,7 @@ PAGE_SPECS: dict[str, PageSpec] = {
 	"carriere": PageSpec("carriere", "Carrière", "Historique chronologique des étapes et des changements professionnels.", "Espace de travail", ("Date", "Événement", "Ancienne valeur", "Nouvelle valeur", "Auteur"), "Exporter le rapport", ("Frise chronologique", "Rapport de carrière", "Filtrer par période", "Filtrer par événement")),
 	"utilisateurs": PageSpec("utilisateurs", "Utilisateurs et rôles", "Comptes, profils et matrice des permissions par ressource.", "Administration", ("Identifiant", "Utilisateur", "Rôle", "État"), "Créer un utilisateur", ("Gestion des comptes", "Activation et désactivation", "Matrice des permissions")),
 	"audit": PageSpec("audit", "Journal d’audit", "Connexions et opérations d’administration des comptes.", "Administration", ("Date et heure", "Utilisateur concerné", "Action", "Auteur", "Détails"), "", ("Événements de sécurité",)),
-	"corbeille": PageSpec("corbeille", "Corbeille", "Éléments archivés ou supprimés logiquement, si le service les expose.", "Administration", ("Ressource", "Désignation", "Date", "Auteur", "Actions"), "Restaurer un élément", ("Éléments archivés", "Opérations de restauration")),
+	"corbeille": PageSpec("corbeille", "Corbeille", "Dossiers et éléments du catalogue archivés.", "Administration", ("Ressource", "Désignation", "Date d’archivage", "Auteur"), "Restaurer l’élément sélectionné", ("Éléments archivés", "Opérations de restauration")),
 	"notifications": PageSpec("notifications", "Notifications", "Notifications lues ou non lues générées par les services de l’application.", "Administration", ("Date", "Catégorie", "Description", "État", "Ressource"), "Tout marquer comme lu", ("Non lues", "Lues", "Accès à la ressource")),
 	"settings": PageSpec("settings", "Paramètres", "Profil, préférences d’affichage et informations de l’application.", "Compte", sections=("Profil utilisateur", "Modification du mot de passe", "Préférences d’affichage", "Informations de l’application")),
 }
@@ -203,7 +203,7 @@ class WorkspacePage(QWidget):
 		title_stack.addWidget(title)
 		title_stack.addWidget(description)
 		guides = {
-			"personnel": "Cliquez sur une personne pour consulter sa fiche, puis utilisez les actions pour gérer son dossier.",
+			"personnel": "Sélectionnez une personne puis cliquez sur Informations pour consulter sa fiche.",
 			"titres": "Sélectionnez un titre pour consulter ou modifier ses exigences. Pour l’attribuer, passez par le dossier du personnel.",
 			"postes": "Sélectionnez un poste pour le modifier ou définir les titres requis. Les affectations se gèrent depuis le dossier du personnel.",
 			"diplomes": "Cette liste présente le catalogue. Pour gérer les diplômes obtenus et leurs pièces, ouvrez un dossier du personnel.",
@@ -299,7 +299,7 @@ class WorkspacePage(QWidget):
 		if not hasattr(self, "empty_description"):
 			return
 		if online:
-			if self.spec.page_id in {"personnel", "titres", "postes", "diplomes", "utilisateurs", "audit"}:
+			if self.spec.page_id in {"personnel", "titres", "postes", "diplomes", "utilisateurs", "audit", "corbeille"}:
 				self.empty_description.setText("Aucun élément enregistré ou correspondant à la recherche.")
 			else:
 				self.empty_description.setText("Cette fonctionnalité n’est pas encore disponible.")

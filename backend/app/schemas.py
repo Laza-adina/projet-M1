@@ -1,6 +1,6 @@
 # schemas.py
 from datetime import date, datetime
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator
 
 
 class LoginRequest(BaseModel):
@@ -20,6 +20,14 @@ class PersonnelInput(BaseModel):
     date_recrutement: date
     statut: str = Field(min_length=1, max_length=50)
 
+    @field_validator("date_recrutement")
+    @classmethod
+    def validate_dates(cls, value: date, info: ValidationInfo) -> date:
+        naissance = info.data.get("date_naissance")
+        if naissance and value <= naissance:
+            raise ValueError("La date de recrutement doit être postérieure à la date de naissance.")
+        return value
+
     @field_validator("matricule", "nom", "prenoms", "sexe", "lieu_naissance", "statut")
     @classmethod
     def clean_required(cls, value: str) -> str:
@@ -33,6 +41,11 @@ class PersonnelInput(BaseModel):
 
 class PersonnelView(PersonnelInput):
     model_config = ConfigDict(from_attributes=True)
+    # Existing records must remain readable so their dates can be corrected.
+    @classmethod
+    def validate_dates(cls, value: date, info: ValidationInfo) -> date:
+        return value
+
     matricule: str
     id: int
     archived: bool

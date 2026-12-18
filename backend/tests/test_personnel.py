@@ -58,6 +58,18 @@ class PersonnelTests(unittest.TestCase):
         users = self.client.get("/api/users", headers=admin).json()["items"]
         self.assertTrue(all(item["identifiant"] == f"USER-{item['id']:03d}" for item in users))
 
+    def test_personnel_dates_on_creation_and_update(self):
+        editor = self.login("gestion")
+        person = {"matricule": "M-DATES", "nom": "Rabe", "prenoms": "Ana", "sexe": "F", "date_naissance": "1990-01-02", "lieu_naissance": "Tana", "date_recrutement": "2020-01-02", "statut": "Actif"}
+        for recruitment in ("1989-01-01", "1990-01-02"):
+            response = self.client.post("/api/personnel", json={**person, "date_recrutement": recruitment}, headers=editor)
+            self.assertEqual(response.status_code, 422)
+        created = self.client.post("/api/personnel", json=person, headers=editor)
+        self.assertEqual(created.status_code, 201, created.text)
+        response = self.client.put(f"/api/personnel/{created.json()['id']}", json={**person, "date_naissance": "2030-01-01"}, headers=editor)
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(self.client.get(f"/api/personnel/{created.json()['id']}", headers=editor).json()["date_naissance"], "1990-01-02")
+
     def test_position_requires_validated_degree(self):
         from datetime import date
         admin = self.login("admin_test")
@@ -98,6 +110,16 @@ class PersonnelTests(unittest.TestCase):
         self.assertEqual(client.get("/api/personnel", headers=editor).json()["total"], 0)
         history = client.get(f"/api/personnel/{personnel_id}/history", headers=reader).json()
         self.assertEqual([event["event_type"] for event in history], ["creation", "modification", "archivage"])
+        trash = client.get("/api/corbeille", headers=reader)
+        self.assertEqual(trash.status_code, 200)
+        archived = next(item for item in trash.json()["items"] if item["type"] == "personnel" and item["id"] == personnel_id)
+        self.assertEqual(archived["auteur"], "gestion")
+        self.assertIsNotNone(archived["date"])
+        self.assertEqual(client.post(f"/api/corbeille/personnel/{personnel_id}/restaurer", headers=reader).status_code, 403)
+        self.assertEqual(client.post(f"/api/corbeille/personnel/{personnel_id}/restaurer", headers=editor).status_code, 200)
+        self.assertEqual(client.get(f"/api/personnel/{personnel_id}", headers=reader).status_code, 200)
+        self.assertFalse(any(item["type"] == "personnel" and item["id"] == personnel_id for item in client.get("/api/corbeille", headers=reader).json()["items"]))
+        self.assertEqual(client.post(f"/api/corbeille/personnel/{personnel_id}/restaurer", headers=editor).status_code, 404)
         self.assertEqual(client.post("/api/auth/logout", headers=editor).status_code, 204)
         self.assertEqual(client.get("/api/personnel", headers=editor).status_code, 401)
 

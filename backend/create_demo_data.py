@@ -71,21 +71,30 @@ def main():
             degrees[code] = perform(client, "POST", "/diplomes", headers, {"code": code, "intitule": name, "niveau": level, "domaine": domain}, expected=201)["id"]
 
         titles = {}
-        for code, name, rank, required in (("DOCTORANT", "Doctorant", 1, ("BAC", "LIC", "MAS")), ("PROFESSEUR", "Professeur", 2, ("BAC", "LIC", "MAS", "DOC"))):
+        for code, name, rank, required in (
+            ("ASSISTANT", "Assistant d’enseignement", 0, None),
+            ("DOCTORANT", "Doctorant", 1, ("BAC", "LIC", "MAS")),
+            ("VACATAIRE", "Enseignant vacataire", 0, None),
+            ("CHERCHEUR", "Chercheur", 0, None),
+            ("ENSEIGNANT_CHERCHEUR", "Enseignant-chercheur", 0, None),
+            ("MAITRE_CONFERENCES", "Maître de conférences", 0, None),
+            ("PROFESSEUR", "Professeur des universités", 2, ("BAC", "LIC", "MAS", "DOC")),
+        ):
             title_id = perform(client, "POST", "/titres", headers, {"code": code, "libelle": name, "rang": rank, "description": "Exemple pour les essais"}, expected=201)["id"]
-            perform(client, "PUT", f"/titres/{title_id}/exigences", headers, {"diplome_ids": [degrees[item] for item in required], "date_effet": today}, expected=201)
+            if required is not None:
+                perform(client, "PUT", f"/titres/{title_id}/exigences", headers, {"diplome_ids": [degrees[item] for item in required], "date_effet": today}, expected=201)
             titles[code] = title_id
 
         positions = {}
-        for code, name, capacity, required in (("DIRECTION", "Directeur", 1, ("PROFESSEUR",)), ("DOCTORAT", "Doctorant", 2, ("DOCTORANT",)), ("ASSISTANT", "Assistant d’enseignement", 2, ())):
+        for code, name, capacity, required in (("DIRECTION", "Directeur d’école ou d’institut", 1, ("PROFESSEUR",)), ("FORMATION", "Responsable de formation", 1, ()), ("DEPARTEMENT", "Chef de département", 1, ())):
             position_id = perform(client, "POST", "/postes", headers, {"code": code, "intitule": name, "description": "Poste de démonstration", "departement": "Informatique", "niveau": "Universitaire", "capacite": capacity}, expected=201)["id"]
             perform(client, "PUT", f"/postes/{position_id}/exigences", headers, {"titre_ids": [titles[item] for item in required]})
             positions[code] = position_id
 
         people = (
             {"matricule": "DEMO-001", "nom": "Rakoto", "prenoms": "Lala", "sexe": "F", "date_naissance": "1980-04-15", "lieu_naissance": "Antananarivo", "contact": "lala.rakoto@example.invalid", "adresse": "Adresse fictive 1", "date_recrutement": "2012-01-15", "statut": "Actif", "degrees": (("BAC", "1998-06-15", "verifie"), ("LIC", "2002-06-15", "verifie"), ("MAS", "2004-06-15", "verifie"), ("DOC", "2010-06-15", "verifie")), "title": "PROFESSEUR", "position": "DIRECTION"},
-            {"matricule": "DEMO-002", "nom": "Rabe", "prenoms": "Tiana", "sexe": "M", "date_naissance": "1992-08-20", "lieu_naissance": "Toamasina", "contact": "tiana.rabe@example.invalid", "adresse": "Adresse fictive 2", "date_recrutement": "2020-03-01", "statut": "Actif", "degrees": (("BAC", "2010-06-15", "verifie"), ("LIC", "2014-06-15", "verifie"), ("MAS", "2016-06-15", "verifie")), "title": "DOCTORANT", "position": "DOCTORAT"},
-            {"matricule": "DEMO-003", "nom": "Andry", "prenoms": "Soa", "sexe": "F", "date_naissance": "1995-02-11", "lieu_naissance": "Fianarantsoa", "contact": "soa.andry@example.invalid", "adresse": "Adresse fictive 3", "date_recrutement": "2022-09-01", "statut": "Actif", "degrees": (("BAC", "2013-06-15", "verifie"), ("LIC", "2017-06-15", "verifie"), ("MAS", "2019-06-15", "declare")), "title": None, "position": "ASSISTANT"},
+            {"matricule": "DEMO-002", "nom": "Rabe", "prenoms": "Tiana", "sexe": "M", "date_naissance": "1992-08-20", "lieu_naissance": "Toamasina", "contact": "tiana.rabe@example.invalid", "adresse": "Adresse fictive 2", "date_recrutement": "2020-03-01", "statut": "Actif", "degrees": (("BAC", "2010-06-15", "verifie"), ("LIC", "2014-06-15", "verifie"), ("MAS", "2016-06-15", "verifie")), "title": "DOCTORANT", "position": None},
+            {"matricule": "DEMO-003", "nom": "Andry", "prenoms": "Soa", "sexe": "F", "date_naissance": "1995-02-11", "lieu_naissance": "Fianarantsoa", "contact": "soa.andry@example.invalid", "adresse": "Adresse fictive 3", "date_recrutement": "2022-09-01", "statut": "Actif", "degrees": (("BAC", "2013-06-15", "verifie"), ("LIC", "2017-06-15", "verifie"), ("MAS", "2019-06-15", "declare")), "title": None, "position": None},
             {"matricule": "DEMO-004", "nom": "Ranaivo", "prenoms": "Mamy", "sexe": "M", "date_naissance": "1993-11-03", "lieu_naissance": "Mahajanga", "contact": "mamy.ranaivo@example.invalid", "adresse": "Adresse fictive 4", "date_recrutement": "2021-01-10", "statut": "Actif", "degrees": (("BAC", "2011-06-15", "verifie"), ("LIC", "2015-06-15", "verifie"), ("MAS", "2017-06-15", "rejete")), "title": None, "position": None},
         )
         for person in people:
