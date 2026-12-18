@@ -10,6 +10,38 @@ def value(text):
     return escape(str(text)) if text else "Non renseigné"
 
 
+def estimation_html(estimate):
+    result = ["<h2>Perspectives de carrière</h2>"]
+    if estimate.get("titre_actuel"):
+        result.append(f"<p><b>Titre actuel :</b> {value(estimate['titre_actuel'])}</p>")
+    if not estimate.get("disponible"):
+        result.append(f"<p><b>Estimation indisponible.</b> {value(estimate.get('motif'))}</p>")
+        if "observations" in estimate:
+            result.append(f"<p>Parcours comparables retenus : {estimate['observations']}.</p>")
+    else:
+        observations = estimate["observations"]
+        horizon = estimate["horizon_ans"]
+        result.append(f"<p><b>{observations} parcours comparables</b> ont été observés pendant {horizon} ans après le point de comparaison.</p>")
+        trajectories = estimate.get("trajectoires", [])
+        if trajectories:
+            result.append("<p><b>Évolutions observées :</b></p>")
+            for trajectory in trajectories:
+                result.append(f"<p><b>{value(trajectory['titre'])}</b> : {trajectory['effectif']} sur {observations} ({trajectory['frequence'] * 100:.1f} %)</p>")
+        else:
+            result.append("<p><b>Aucune évolution vers un autre titre n’a été observée dans les parcours comparables.</b></p>")
+        result.append(f"<p>Sans changement de titre : {estimate['sans_transition']} sur {observations}.</p>")
+    if estimate.get("diplomes_comparaison"):
+        result.append(f"<p><b>Diplômes pris en compte :</b> {', '.join(value(item) for item in estimate['diplomes_comparaison'])}</p>")
+    if "anciennete_actuelle" in estimate:
+        result.append(f"<p><b>Ancienneté actuelle :</b> {estimate['anciennete_actuelle']} an(s). "
+                      f"<b>Point de comparaison :</b> après {estimate['anciennete_comparaison']} an(s) dans le titre.</p>")
+        if estimate["anciennete_actuelle"] > estimate["anciennete_comparaison"]:
+            result.append("<p>La comparaison est plafonnée à trois ans d’ancienneté : elle est moins précise pour un parcours plus ancien et ne décrit pas directement ses cinq prochaines années.</p>")
+    if estimate.get("disponible"):
+        result.append("<p>Ces fréquences décrivent les parcours enregistrés ; elles ne garantissent pas une évolution individuelle. Les conditions d’attribution restent à vérifier.</p>")
+    return "".join(result)
+
+
 def perspectives_html(data):
     person = data["personnel"]
     position = data.get("poste_actuel")
@@ -19,6 +51,7 @@ def perspectives_html(data):
         result.append(f"<p><b>Poste actuel :</b> {value(position.get('intitule'))} — {value(position.get('departement'))} (depuis le {value(position.get('date_debut'))})</p>")
     else:
         result.append("<p><b>Poste actuel :</b> aucun poste enregistré.</p>")
+    result.append(estimation_html(data.get("estimation", {})))
     result.append("<h3>Titres détenus</h3>")
     titles = data.get("titres_detenus", [])
     result.extend(f"<p>{value(item.get('libelle'))} — {value(item.get('date_attribution'))}</p>" for item in titles)
@@ -29,16 +62,6 @@ def perspectives_html(data):
     result.extend(f"<p>{value(item.get('intitule'))} — {value(item.get('date_obtention'))}</p>" for item in degrees)
     if not degrees:
         result.append("<p>Aucun diplôme vérifié enregistré.</p>")
-    estimate = data.get("estimation", {})
-    result.append("<h3>Perspectives futures</h3>")
-    if not estimate.get("disponible"):
-        result.append(f"<p><b>Estimation indisponible.</b> {value(estimate.get('motif'))}</p>")
-    else:
-        result.append(f"<p>À partir du titre {value(estimate.get('titre_actuel'))}, sur {estimate['observations']} parcours comparables suivis pendant {estimate['horizon_ans']} ans :</p>")
-        for trajectory in estimate.get("trajectoires", []):
-            result.append(f"<p><b>{value(trajectory['titre'])}</b> : {trajectory['effectif']} sur {estimate['observations']} ({trajectory['frequence'] * 100:.1f} %)</p>")
-        result.append(f"<p>Aucun changement de titre observé pendant cette période : {estimate['sans_transition']} sur {estimate['observations']}.</p>")
-        result.append("<p>Ces fréquences décrivent les parcours enregistrés. Elles ne garantissent pas une évolution individuelle et ne vérifient pas l’éligibilité.</p>")
     return "".join(result)
 
 

@@ -22,6 +22,25 @@ class PredictionTests(unittest.TestCase):
         result = estimer_parcours(paths, 1, 10, date(2026, 1, 1), minimum=1)
         self.assertEqual(result["observations"], 0)
 
+    def test_followup_must_cover_the_full_horizon(self):
+        paths = {2: [(date(2015, 1, 1), 10)], 3: [(date(2015, 1, 1), 10)], 4: [(date(2015, 1, 1), 10)]}
+        result = estimer_parcours(paths, 1, 10, date(2026, 1, 1), minimum=1, fins_suivi={2: date(2018, 1, 1), 3: None, 4: date(2021, 1, 1)})
+        self.assertEqual(result["observations"], 1)
+
+    def test_comparison_requires_same_title_at_landmark_and_verified_degrees(self):
+        paths = {1: [(date(2020, 1, 1), 10)],
+                 2: [(date(2014, 1, 1), 10), (date(2018, 1, 1), 20)],
+                 3: [(date(2014, 1, 1), 10), (date(2015, 1, 1), 20)],
+                 4: [(date(2014, 1, 1), 10)],
+                 5: [(date(2014, 1, 1), 10)]}
+        diplomas = {2: [(7, date(2013, 1, 1))], 3: [(7, date(2013, 1, 1))],
+                    4: [(7, date(2017, 1, 1))], 5: [(7, date(2016, 1, 1))]}
+        result = estimer_parcours(paths, 1, 10, date(2026, 1, 1), minimum=2,
+                                  anciennete_comparaison=2, diplomes=diplomas, diplomes_requis={7})
+        self.assertEqual(result["observations"], 2)
+        self.assertEqual(result["trajectoires"][0]["effectif"], 1)
+        self.assertEqual(result["sans_transition"], 1)
+
     def test_frequency_uses_observed_followed_paths(self):
         estimate = estimate_transition(observations=20, transitions=5, minimum_observations=10)
         self.assertEqual(estimate.probability, 0.25)
