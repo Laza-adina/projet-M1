@@ -1,0 +1,6 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+  </Configurations>
+  <Project Path="Front-end-projet-m1/Front-end-projet-m1.vcxproj" />
+</Solution>

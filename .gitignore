@@ -4,4 +4,15 @@ __pycache__/
 .venv/
 .env
 .pytest_cache/
-.vs
+.vs/
+
+SIGPCU/build/
+SIGPCU/cmake-build-*/
+frontend/desktop/build/
+frontend/desktop/dist/
+frontend/desktop/*.spec
+
+*.db
+backend/storage/
+backend/demo-data/
+backend/prediction-demo/

@@ -1,0 +1,11 @@
+﻿   Qt/MSBuild: 3.5.0.0
+  Reading Qt configuration (C:/Qt/6.12.1/msvc2022_64/bin/qmake)
+   Qt: 6.12.1
+  Frontendprojetm1.cpp
+  Frontendprojetm1Plugin.cpp
+  moc_Frontendprojetm1.cpp
+  moc_Frontendprojetm1Plugin.cpp
+     Création de la bibliothèque C:\Users\rapha\Desktop\Projet M1\projet-M1\frontend\Front-end-projet-m1\x64\Debug\Front-end-projet-m1.lib et de l'objet C:\Users\rapha\Desktop\Projet M1\projet-M1\frontend\Front-end-projet-m1\x64\Debug\Front-end-projet-m1.exp
+  Front-end-projet-m1.vcxproj -> C:\Users\rapha\Desktop\Projet M1\projet-M1\frontend\Front-end-projet-m1\x64\Debug\Front-end-projet-m1.dll
+  'pwsh.exe' n'est pas reconnu en tant que commande interne
+  ou externe, un programme exécutable ou un fichier de commandes.
