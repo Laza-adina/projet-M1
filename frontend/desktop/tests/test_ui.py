@@ -49,14 +49,27 @@ class MainWindowTests(unittest.TestCase):
 		QTimer.singleShot(0, inspect_dialog)
 		self.window._personnel_form()
 
-	def test_click_opens_personnel_details(self) -> None:
+	def test_information_button_shows_diplomas(self) -> None:
 		item = {"id": 1, "matricule": "M1", "nom": "Rabe", "prenoms": "Ana", "sexe": "F", "date_naissance": "1990-01-01", "lieu_naissance": "Tana", "contact": "", "adresse": "", "poste_actuel": None, "titres_detenus": [], "date_recrutement": "2020-01-01", "statut": "Actif"}
+		self.sign_in()
+		def request(method, path, data, callback):
+			self.assertEqual(path, "/personnel/1/diplomes")
+			callback(True, [{"intitule": "Master", "date_obtention": "2020-06-01", "statut": "verifie"}], 200)
+		self.window.api_client.request_with_status = request
 		self.window._show_personnel(True, {"items": [item], "total": 1, "offset": 0})
-		self.window.pages["personnel"].records_table.cellClicked.emit(0, 0)
+		table = self.window.pages["personnel"].records_table
+		table.selectRow(0)
+		table.cellClicked.emit(0, 0)
+		self.assertIsNone(QApplication.activeModalWidget())
+		self.assertTrue(self.window.info_personnel_button.isEnabled())
+		self.window.info_personnel_button.click()
 		dialog = QApplication.activeModalWidget()
 		self.assertIsInstance(dialog, QDialog)
 		self.assertEqual(dialog.windowTitle(), "Fiche du personnel")
 		self.assertTrue(any(label.text() == "Rabe" for label in dialog.findChildren(QLabel)))
+		degrees = dialog.findChild(QTableWidget, "personnelDegreesTable")
+		self.assertEqual(degrees.item(0, 0).text(), "Master")
+		self.assertEqual(degrees.item(0, 2).text(), "Validé")
 		dialog.close()
 
 	def test_catalogue_uses_selection_and_numeric_fields(self) -> None:
@@ -108,6 +121,19 @@ class MainWindowTests(unittest.TestCase):
 		self.window._personnel_role = "gestionnaire_rh"
 		self.window._update_catalogue_button("postes")
 		self.assertFalse(self.window.position_requirements_button.isEnabled())
+
+	def test_trash_displays_archives_and_respects_restore_roles(self) -> None:
+		self.sign_in()
+		self.window._show_trash(True, {"items": [{"type": "personnel", "id": 5, "designation": "PE-005 — Rabe Ana", "date": "2026-01-02T10:00:00", "auteur": "admin"}]}, 200)
+		page = self.window.pages["corbeille"]
+		self.assertEqual(page.records_table.item(0, 1).text(), "PE-005 — Rabe Ana")
+		page.records_table.selectRow(0)
+		self.assertTrue(page.action_button.isEnabled())
+		self.window._personnel_role = "consultation"
+		self.window._update_trash_button()
+		self.assertFalse(page.action_button.isEnabled())
+		self.window._show_trash(False, {}, 500)
+		self.assertEqual(page.records_table.rowCount(), 0)
 
 	def test_dashboard_displays_server_values(self) -> None:
 		data = {"personnel_total": 2, "personnel_affecte": 1, "postes_occupes": 1, "places_vacantes": 0, "titres_attribues": 0, "diplomes_a_verifier": 1,

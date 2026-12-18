@@ -16,3 +16,4 @@ frontend/desktop/*.spec
 backend/storage/
 backend/demo-data/
 backend/prediction-demo/
+backend/demo50-data/

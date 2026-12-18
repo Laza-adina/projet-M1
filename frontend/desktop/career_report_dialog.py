@@ -9,7 +9,7 @@ from career_dialogs import ApiDialog
 
 
 EVENT_LABELS = {
-    "creation": "Création du dossier", "modification": "Modification du dossier", "archivage": "Archivage",
+    "creation": "Création du dossier", "modification": "Modification du dossier", "archivage": "Archivage", "restauration": "Restauration",
     "affectation_poste": "Affectation à un poste", "changement_poste": "Changement de poste", "fin_affectation": "Fin d’affectation",
     "diplome_declare": "Déclaration d’un diplôme", "diplome_verifie": "Diplôme vérifié", "diplome_rejete": "Diplôme rejeté",
     "titre_attribue": "Titre attribué", "attribution_refusee": "Attribution refusée",
